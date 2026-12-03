@@ -79,6 +79,7 @@ if (isset($_POST['save_event']) && isset($_POST['event_nonce'])) {
         $event_name = sanitize_text_field(wp_unslash($_POST['event_name']));
         $event_date = sanitize_text_field(wp_unslash($_POST['event_date']));
         $start_time = sanitize_text_field(wp_unslash($_POST['start_time'] ?? ''));
+        $start_time = $start_time === '' ? null : $start_time;
         $end_time = sanitize_text_field(wp_unslash($_POST['end_time'] ?? ''));
         $location = sanitize_text_field(wp_unslash($_POST['location'] ?? ''));
         $description = wp_kses_post(wp_unslash($_POST['description']));
@@ -204,7 +205,7 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                     
                     <tr>
                         <th><label for="start_time">Start Time</label></th>
-                        <td><input type="time" name="start_time" id="start_time" value="<?php echo esc_attr($editing_event['start_time'] ?? ''); ?>"></td>
+                        <td><input type="time" name="start_time" id="start_time" value="<?php echo esc_attr($editing_event['start_time'] ?? ''); ?>"><p class="description">Events remain visible for 24 hours after their start time. Without a start time, they remain visible through the following day.</p></td>
                     </tr>
                     
                     <tr>

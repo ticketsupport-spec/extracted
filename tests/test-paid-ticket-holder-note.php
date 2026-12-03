@@ -71,6 +71,7 @@ $_POST = array(
 );
 render_admin_event();
 expect($wpdb->events[1]['ticket_paid_holder_note'] === "Host's address\n123 Secret Street", 'New event saves an unslashed, plain-text multiline note');
+expect($wpdb->events[1]['start_time'] === null, 'An omitted start time is stored as NULL');
 $wpdb->events[2] = array('id' => 2, 'ticket_paid_holder_note' => 'Different party');
 $_POST['event_id'] = 1;
 $_POST['ticket_paid_holder_note'] = 'Updated address';
