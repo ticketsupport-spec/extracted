@@ -7,6 +7,7 @@ $passed = 0;
 $current_member = null;
 $can_manage = true;
 $options = array();
+$local_time = '2026-10-11 12:00:00';
 
 function add_action($hook, $callback) {}
 function add_shortcode($tag, $callback) {
@@ -32,10 +33,11 @@ function wpautop($value) { return '<p>' . $value . '</p>'; }
 function get_option($key, $default = false) { global $options; return $options[$key] ?? $default; }
 function update_option($key, $value) { global $options; $options[$key] = $value; }
 function wp_create_nonce($action) { return 'test-nonce'; }
-function current_time($format) { return '2026-10-11 12:00:00'; }
+function current_time($format) { global $local_time; return $local_time; }
 function date_i18n($format, $timestamp) { return date($format, $timestamp); }
 function current_user_can($capability) { global $can_manage; return $can_manage; }
 function get_current_user_id() { return 3; }
+function wp_send_json_success($data) { $GLOBALS['json_response'] = $data; }
 
 class TestDatabase {
     public $prefix = 'wp_';
@@ -48,6 +50,19 @@ class TestDatabase {
     public $write_fails = false;
     public $writes = 0;
     public $members = array();
+    public $event_table_exists = false;
+
+    private function event_is_visible($event, $query) {
+        if (strpos($query, 'TIMESTAMP(') === false) {
+            return $event['event_date'] >= '2026-10-11';
+        }
+        expect((bool) preg_match(
+            "/TIMESTAMP\\((?:e\\.)?event_date, COALESCE\\((?:e\\.)?start_time, '23:59:59'\\)\\) > DATE_SUB\\('([^']+)', INTERVAL 1 DAY\\)/",
+            $query, $match
+        ), 'Visibility query uses the site-local time and shared 24-hour rule');
+        $start = $event['event_date'] . ' ' . ($event['start_time'] ?? '23:59:59');
+        return strtotime($start) > strtotime($match[1] . ' -1 day');
+    }
 
     public function prepare($query, ...$args) {
         if (count($args) === 1 && is_array($args[0])) {
@@ -59,6 +74,14 @@ class TestDatabase {
         return $query;
     }
     public function get_var($query) {
+        if (str_starts_with($query, "SHOW TABLES LIKE 'wp_membership_events'")) {
+            return $this->event_table_exists ? 'wp_membership_events' : null;
+        }
+        if (str_contains($query, 'SELECT COUNT(*) FROM `wp_membership_events`')) {
+            return count(array_filter($this->events, function($event) use ($query) {
+                return $event['active'] && $this->event_is_visible($event, $query);
+            }));
+        }
         if (str_contains($query, 'COALESCE(SUM(')) {
             preg_match('/t.event_id = (\d+)/', $query, $m);
             $total = 0;
@@ -89,7 +112,7 @@ class TestDatabase {
             return $this->members[(int) $m[1]] ?? null;
         }
         foreach ($this->events as $event) {
-            if ((int) $event['id'] === (int) $m[1] && $event['active']) {
+            if ((int) $event['id'] === (int) $m[1] && $event['active'] && $this->event_is_visible($event, $query)) {
                 return $event;
             }
         }
@@ -132,11 +155,13 @@ class TestDatabase {
             }
             preg_match('/t.member_id = (\d+)/', $query, $match);
             $member_id = (int) $match[1];
-            expect(str_contains($query, "e.event_date >= '2026-10-11'"), 'Upcoming tickets use the WordPress local date');
+            if (str_contains($query, 'LEFT JOIN')) {
+                expect(str_contains($query, "e.event_date >= '2026-10-11'"), 'Editable tickets use the WordPress local date');
+            }
             $results = array();
             foreach ($this->events as $event) {
                 $ticket = $this->tickets[$member_id][$event['id']] ?? null;
-                if (!$event['active'] || $event['event_date'] < '2026-10-11') {
+                if (!$event['active'] || !$this->event_is_visible($event, $query)) {
                     continue;
                 }
                 if (str_contains($query, 'LEFT JOIN') ? ($event['tickets_enabled'] || $ticket) : (bool) $ticket) {
@@ -147,8 +172,8 @@ class TestDatabase {
             return $results;
         }
         if (str_contains($query, 'SELECT * FROM wp_membership_events')) {
-            return array_filter($this->events, function($event) {
-                return $event['active'] && $event['event_date'] >= '2026-10-11';
+            return array_filter($this->events, function($event) use ($query) {
+                return $event['active'] && $this->event_is_visible($event, $query);
             });
         }
         return array();
@@ -209,6 +234,7 @@ function expect($condition, $description) {
 
 require __DIR__ . '/../membership-manager-qr/includes/member-portal-functions.php';
 require __DIR__ . '/../membership-manager-qr/includes/member-portal-shortcodes.php';
+require __DIR__ . '/../membership-manager-qr/includes/ajax-handlers.php';
 
 $wpdb = new TestDatabase();
 $event = array(
@@ -428,5 +454,40 @@ expect(mmgr_event_has_ticket_capacity($limited, $expired), 'Removing a ticket re
 expect(mmgr_save_member_paid_tickets(9, array('5')), 'A reopened place can be assigned');
 $wpdb->events[0]['ticket_limit'] = 1;
 expect(!mmgr_event_has_ticket_capacity($wpdb->events[0], $youth), 'Lowering limit below existing admissions leaves event sold out');
+
+// Event advertisements and paid-holder details remain visible for 24 hours after start.
+$wpdb->events = array(
+    array_merge($event, array('id' => 20, 'event_name' => 'Evening event', 'event_date' => '2026-10-10', 'start_time' => '20:00:00')),
+    array_merge($event, array('id' => 21, 'event_name' => 'No time event', 'event_date' => '2026-10-10', 'start_time' => null)),
+    array_merge($event, array('id' => 22, 'event_name' => 'Inactive event', 'event_date' => '2026-10-10', 'active' => 0)),
+);
+$wpdb->tickets[8] = array_fill_keys(array(20, 21, 22), array('created_at' => '2026-10-01 12:00:00'));
+$current_member = $paid;
+$wpdb->event_table_exists = true;
+$local_time = '2026-10-10 23:59:59';
+unset($_GET['tickets']);
+expect(str_contains($shortcodes['mmgr_member_events'](), 'Evening event'), 'Event remains listed late on its event day');
+$local_time = '2026-10-11 19:59:59';
+expect(str_contains($shortcodes['mmgr_upcoming_events'](array()), 'Evening event'), 'Footer event remains visible just before 24 hours');
+expect(str_contains($shortcodes['mmgr_member_events'](), 'Evening event'), 'Events page remains visible just before 24 hours');
+expect(str_contains(mmgr_get_portal_navigation('events', $paid), 'id="mmgr-stat-events-mobile" class="mmgr-nav-stat-count">2</span>'), 'Initial navigation count includes recently started events');
+mmgr_ajax_get_nav_stats();
+expect($GLOBALS['json_response']['events'] === 2, 'Refreshed navigation count includes recently started events');
+expect(str_contains(mmgr_render_event_tickets_page($paid, 20), 'YOU ARE GOING'), 'Ticket page remains accessible just before 24 hours');
+$html = mmgr_render_member_paid_events($paid);
+expect(str_contains($html, 'Evening event') && str_contains($html, '123 Secret Street'), 'Paid holder retains the private venue details just before 24 hours');
+expect(!str_contains($html, 'Inactive event'), 'Inactive events remain hidden');
+expect(!str_contains(mmgr_render_member_paid_events($unpaid), '123 Secret Street'), 'Venue details remain private during the extended window');
+$local_time = '2026-10-11 20:00:00';
+expect(!str_contains($shortcodes['mmgr_upcoming_events'](array()), 'Evening event'), 'Footer event expires exactly 24 hours after start');
+expect(!str_contains($shortcodes['mmgr_member_events'](), 'Evening event'), 'Events page expires exactly 24 hours after start');
+expect(str_contains(mmgr_get_portal_navigation('events', $paid), 'id="mmgr-stat-events-mobile" class="mmgr-nav-stat-count">1</span>'), 'Initial navigation count excludes expired events');
+mmgr_ajax_get_nav_stats();
+expect($GLOBALS['json_response']['events'] === 1, 'Refreshed navigation count excludes expired events');
+expect(str_contains(mmgr_render_event_tickets_page($paid, 20), 'Tickets are not available for this event'), 'Ticket page expires exactly 24 hours after start');
+expect(!str_contains(mmgr_render_member_paid_events($paid), 'Evening event'), 'Paid-holder notice expires exactly 24 hours after start');
+expect(str_contains(mmgr_render_member_paid_events($paid), 'No time event'), 'Event without a start time remains visible the following evening');
+$local_time = '2026-10-12 00:00:00';
+expect(!str_contains(mmgr_render_member_paid_events($paid), 'No time event'), 'Event without a start time expires after the following day');
 
 echo "\nResults: $passed passed, 0 failed\n";

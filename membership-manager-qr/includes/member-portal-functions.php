@@ -430,6 +430,19 @@ function mmgr_backfill_paid_ticket_rsvps() {
 add_action('init', 'mmgr_backfill_paid_ticket_rsvps', 11);
 
 /**
+ * Keep events visible for 24 hours after their start, using the site-local time.
+ * Events without a start time are treated as starting at the end of their date.
+ */
+function mmgr_event_visibility_sql($alias = '') {
+    global $wpdb;
+    $prefix = $alias ? $alias . '.' : '';
+    return $wpdb->prepare(
+        "TIMESTAMP({$prefix}event_date, COALESCE({$prefix}start_time, '23:59:59')) > DATE_SUB(%s, INTERVAL 1 DAY)",
+        current_time('mysql')
+    );
+}
+
+/**
  * Check event payment independently of membership payment or ticket sales.
  */
 function mmgr_member_has_paid_event_ticket($member_id, $event_id) {
@@ -623,9 +636,9 @@ function mmgr_get_member_paid_events($member_id) {
         "SELECT e.id, e.event_name, e.event_date, e.start_time, e.ticket_paid_holder_note, t.vip_grant
          FROM {$wpdb->prefix}membership_events e
          INNER JOIN {$wpdb->prefix}membership_member_event_tickets t ON t.event_id = e.id
-         WHERE t.member_id = %d AND e.active = 1 AND e.event_date >= %s
+         WHERE t.member_id = %d AND e.active = 1 AND " . mmgr_event_visibility_sql('e') . "
          ORDER BY e.event_date ASC, e.start_time ASC, e.id ASC",
-        $member_id, substr(current_time('mysql'), 0, 10)
+        $member_id
     ), ARRAY_A);
 }
 

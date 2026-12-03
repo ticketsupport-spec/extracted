@@ -114,7 +114,7 @@ function mmgr_get_portal_navigation($active_page = '', $member = null) {
         $events_table = $wpdb->prefix . 'membership_events';
         if ( $wpdb->get_var( "SHOW TABLES LIKE '" . esc_sql( $events_table ) . "'" ) === $events_table ) {
             $initial_events = (int) $wpdb->get_var(
-                "SELECT COUNT(*) FROM `" . esc_sql( $events_table ) . "` WHERE active = 1 AND event_date >= CURDATE()"
+                "SELECT COUNT(*) FROM `" . esc_sql( $events_table ) . "` WHERE active = 1 AND " . mmgr_event_visibility_sql()
             );
         }
 
@@ -203,10 +203,10 @@ add_shortcode('mmgr_upcoming_events', function($atts) {
     $events_table = $wpdb->prefix . 'membership_events';
     $rsvps_table  = $wpdb->prefix . 'membership_event_rsvps';
 
-    // Get only future events
+    // Include events until 24 hours after they start.
     $events = $wpdb->get_results(
         "SELECT * FROM $events_table 
-         WHERE active = 1 AND event_date >= CURDATE()
+         WHERE active = 1 AND " . mmgr_event_visibility_sql() . "
          ORDER BY event_date ASC, sort_order ASC
          LIMIT 6",
         ARRAY_A
@@ -524,7 +524,7 @@ function mmgr_render_event_tickets_page($member, $event_id) {
     $events_table = $wpdb->prefix . 'membership_events';
 
     $event = $event_id > 0 ? $wpdb->get_row($wpdb->prepare(
-        "SELECT * FROM $events_table WHERE id = %d AND active = 1 AND event_date >= CURDATE()",
+        "SELECT * FROM $events_table WHERE id = %d AND active = 1 AND " . mmgr_event_visibility_sql(),
         $event_id
     ), ARRAY_A) : null;
 
@@ -677,10 +677,10 @@ add_shortcode('mmgr_member_events', function() {
     $events_table = $wpdb->prefix . 'membership_events';
     $rsvps_table  = $wpdb->prefix . 'membership_event_rsvps';
 
-    // Get only upcoming events
+    // Include events until 24 hours after they start.
     $events = $wpdb->get_results(
         "SELECT * FROM $events_table
-         WHERE active = 1 AND event_date >= CURDATE()
+         WHERE active = 1 AND " . mmgr_event_visibility_sql() . "
          ORDER BY event_date ASC, sort_order ASC",
         ARRAY_A
     );
@@ -1209,7 +1209,7 @@ add_shortcode('mmgr_member_dashboard', function() {
     $upcoming_rsvp_count = (int) $wpdb->get_var($wpdb->prepare(
         "SELECT COUNT(*) FROM $rsvps_table r
          INNER JOIN $events_table e ON e.id = r.event_id
-         WHERE r.member_id = %d AND e.active = 1 AND e.event_date >= CURDATE()",
+         WHERE r.member_id = %d AND e.active = 1 AND " . mmgr_event_visibility_sql('e'),
         $member['id']
     ));
 

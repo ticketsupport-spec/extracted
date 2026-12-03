@@ -599,7 +599,7 @@ function mmgr_ajax_get_nav_stats() {
     $upcoming_count = 0;
     if ( $wpdb->get_var( "SHOW TABLES LIKE '" . esc_sql( $events_table ) . "'" ) === $events_table ) {
         $upcoming_count = (int) $wpdb->get_var(
-            "SELECT COUNT(*) FROM `" . esc_sql( $events_table ) . "` WHERE active = 1 AND event_date >= CURDATE()"
+            "SELECT COUNT(*) FROM `" . esc_sql( $events_table ) . "` WHERE active = 1 AND " . mmgr_event_visibility_sql()
         );
     }
 
