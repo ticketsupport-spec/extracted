@@ -131,8 +131,11 @@ function shown($html, $alias) {
 
 $html = directory(array());
 expect(shown($html, 'Alice') && shown($html, 'Bob') && !shown($html, 'Banned'), 'Default directory retains non-banned aliases');
+expect(strpos($html, '<details class="mmgr-directory-filter-panel">') !== false && strpos($html, '<span>FILTERS') !== false, 'Filters are in a collapsed, labeled disclosure');
+expect(strpos($html, 'mmgr-directory-filter-active') === false, 'Inactive filters are not marked active');
 $html = directory(array('directory_search' => 'FetAlice'));
 expect(shown($html, 'Alice') && !shown($html, 'Bob'), 'FetLife search finds the correct member');
+expect(strpos($html, 'mmgr-directory-filter-active') !== false, 'Collapsed filters indicate an active search');
 expect(!shown(directory(array('directory_search' => 'Secret Name')), 'Alice'), 'Real names are not searched');
 expect(!shown(directory(array('directory_search' => 'HiddenFet')), 'Bob'), 'Inactive FetLife fields are not searched');
 expect(shown(directory(array('directory_search' => 'ali')), 'Alice'), 'Alias search matches partial names');
