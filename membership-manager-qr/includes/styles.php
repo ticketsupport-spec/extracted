@@ -531,6 +531,47 @@ add_action('wp_head', function() {
     /* ============================================
        MEMBERS DIRECTORY TABLE
        ============================================ */
+    .mmgr-directory-filters {
+        margin-bottom: 20px;
+    }
+
+    .mmgr-directory-search {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin: 8px 0 14px;
+    }
+
+    .mmgr-directory-search input {
+        flex: 1 1 220px;
+        min-width: 0;
+    }
+
+    .mmgr-directory-filters fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 18px;
+        border: 0;
+        padding: 0;
+        margin: 0 0 14px;
+    }
+
+    .mmgr-directory-filters legend {
+        font-weight: bold;
+        margin-bottom: 8px;
+    }
+
+    .mmgr-directory-filters label {
+        cursor: pointer;
+    }
+
+    .mmgr-directory-filter-help {
+        color: #666;
+        font-size: 13px;
+        margin: 10px 0 0;
+    }
+
     .mmgr-directory-table {
         width: 100%;
         border-collapse: collapse;

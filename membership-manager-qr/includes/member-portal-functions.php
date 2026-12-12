@@ -1341,6 +1341,58 @@ function mmgr_unescape_alias( $alias ) {
 }
 
 /**
+ * Return the same top chemistry matches shown on community profiles.
+ */
+function mmgr_get_chemistry_matches( $member_id ) {
+    global $wpdb;
+    $traits = $wpdb->prefix . 'membership_chemistry_traits';
+    $questions = $wpdb->prefix . 'membership_chemistry_questions';
+    $answers = $wpdb->prefix . 'membership_chemistry_answers';
+    $dismissed = $wpdb->prefix . 'membership_dismissed_matches';
+    if ( $wpdb->get_var("SHOW TABLES LIKE '$traits'") !== $traits ||
+         $wpdb->get_var("SHOW TABLES LIKE '$dismissed'") !== $dismissed ) {
+        return array();
+    }
+
+    $rows = $wpdb->get_results( $wpdb->prepare(
+        "SELECT a.member_id, t.id AS trait_id, ROUND(AVG(a.answer_value)) AS score
+         FROM `$traits` t
+         JOIN `$questions` q ON q.trait_id = t.id AND q.active = 1
+         JOIN `$answers` a ON a.question_id = q.id
+         JOIN `{$wpdb->prefix}memberships` m ON m.id = a.member_id
+         WHERE t.active = 1 AND (a.member_id = %d OR
+             (m.active = 1 AND (m.chemistry_privacy IS NULL OR m.chemistry_privacy != 'nobody')
+              AND NOT EXISTS (SELECT 1 FROM `$dismissed` d
+                              WHERE d.member_id = %d AND d.dismissed_member_id = a.member_id)))
+         GROUP BY a.member_id, t.id",
+        $member_id, $member_id
+    ), ARRAY_A );
+    $scores = array();
+    foreach ( $rows as $row ) {
+        $scores[(int) $row['member_id']][(int) $row['trait_id']] = (int) $row['score'];
+    }
+    if ( empty( $scores[(int) $member_id] ) ) {
+        return array();
+    }
+    $mine = $scores[(int) $member_id];
+    unset( $scores[(int) $member_id] );
+    $matches = array();
+    foreach ( $scores as $id => $their_scores ) {
+        $shared = array_intersect_key( $mine, $their_scores );
+        if ( ! $shared ) {
+            continue;
+        }
+        $total = 0;
+        foreach ( $shared as $trait_id => $score ) {
+            $total += 100 - abs( $score - $their_scores[$trait_id] );
+        }
+        $matches[$id] = (int) round( $total / count( $shared ) );
+    }
+    arsort( $matches );
+    return array_slice( $matches, 0, 10, true );
+}
+
+/**
  * Render a single "like received" list item as an HTML string.
  *
  * @param array $like  Row from mmgr_get_received_likes().

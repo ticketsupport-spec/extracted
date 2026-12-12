@@ -5022,14 +5022,60 @@ add_shortcode('mmgr_members_directory', function() {
         );
     }
 
-    // Get all members with aliases (including the current user, excluding banned members)
-    $members = $wpdb->get_results(
-        "SELECT id, name, community_alias, community_photo_url 
-         FROM {$wpdb->prefix}memberships 
-         WHERE community_alias IS NOT NULL AND community_alias != '' AND banned = 0
-         ORDER BY community_alias ASC",
-        ARRAY_A
-    );
+    $search = isset($_GET['directory_search']) && is_string($_GET['directory_search'])
+        ? sanitize_text_field(wp_unslash($_GET['directory_search'])) : '';
+    $filter_names = array('chemistry', 'friends', 'photo', 'gallery', 'loved');
+    $filters = array();
+    foreach ($filter_names as $filter_name) {
+        $filters[$filter_name] = isset($_GET[$filter_name]) && $_GET[$filter_name] === '1';
+    }
+
+    $where = array("m.community_alias IS NOT NULL", "m.community_alias != ''", 'm.banned = 0');
+    $args = array();
+    if ($search !== '') {
+        $like = '%' . $wpdb->esc_like($search) . '%';
+        $search_sql = "REPLACE(m.community_alias, CHAR(92), '') LIKE %s";
+        $args[] = $like;
+        $fields = $wpdb->prefix . 'membership_bio_fields';
+        $values = $wpdb->prefix . 'membership_bio_field_values';
+        if ($wpdb->get_var("SHOW TABLES LIKE '$fields'") === $fields &&
+            $wpdb->get_var("SHOW TABLES LIKE '$values'") === $values) {
+            $search_sql .= " OR EXISTS (SELECT 1 FROM $values v JOIN $fields f ON f.id = v.field_id
+                WHERE v.member_id = m.id AND f.active = 1 AND LOWER(TRIM(f.field_name)) = %s AND v.field_value LIKE %s)";
+            $args[] = 'fetlife name';
+            $args[] = $like;
+        }
+        $where[] = '(' . $search_sql . ')';
+    }
+    if ($filters['friends']) {
+        $where[] = "EXISTS (SELECT 1 FROM {$wpdb->prefix}membership_friends f WHERE f.status = 'accepted'
+            AND ((f.requester_id = %d AND f.requestee_id = m.id) OR (f.requestee_id = %d AND f.requester_id = m.id)))";
+        $args[] = (int) $member['id'];
+        $args[] = (int) $member['id'];
+    }
+    if ($filters['photo']) {
+        $where[] = "m.community_photo_url IS NOT NULL AND TRIM(m.community_photo_url) != ''";
+    }
+    if ($filters['gallery']) {
+        $where[] = "EXISTS (SELECT 1 FROM {$wpdb->prefix}membership_bio_photos p WHERE p.member_id = m.id)";
+    }
+    if ($filters['loved']) {
+        $where[] = "EXISTS (SELECT 1 FROM {$wpdb->prefix}membership_likes l WHERE l.member_id = %d AND l.liked_member_id = m.id)";
+        $args[] = (int) $member['id'];
+    }
+    if ($filters['chemistry']) {
+        $match_ids = array_keys(mmgr_get_chemistry_matches((int) $member['id']));
+        if ($match_ids) {
+            $where[] = 'm.id IN (' . implode(',', array_fill(0, count($match_ids), '%d')) . ')';
+            $args = array_merge($args, $match_ids);
+        } else {
+            $where[] = '1 = 0';
+        }
+    }
+    $query = "SELECT m.id, m.name, m.community_alias, m.community_photo_url
+        FROM {$wpdb->prefix}memberships m WHERE " . implode(' AND ', $where) . ' ORDER BY m.community_alias ASC';
+    $members = $wpdb->get_results($args ? $wpdb->prepare($query, $args) : $query, ARRAY_A);
+    $has_filters = $search !== '' || in_array(true, $filters, true);
 
     // Get members who visited the website today and have a community alias
     $today_start = date('Y-m-d 00:00:00');
@@ -5085,9 +5131,26 @@ add_shortcode('mmgr_members_directory', function() {
 
         <!-- Members Table -->
         <div class="mmgr-portal-card">
+            <form method="get" class="mmgr-directory-filters">
+                <input type="hidden" name="usercod" value="<?php echo esc_attr($member['member_code']); ?>">
+                <label for="mmgr-directory-search">Search username or FetLife name</label>
+                <div class="mmgr-directory-search">
+                    <input type="search" id="mmgr-directory-search" name="directory_search" value="<?php echo esc_attr($search); ?>" placeholder="Username or FetLife name">
+                    <button type="submit">Search</button>
+                    <a href="<?php echo esc_url(add_query_arg('usercod', $member['member_code'], home_url('/members-directory/'))); ?>">Clear</a>
+                </div>
+                <fieldset>
+                    <legend>Show only</legend>
+                    <?php foreach (array('chemistry' => 'My chemistry matches', 'friends' => 'Friends', 'photo' => 'Profile image', 'gallery' => 'Photo gallery', 'loved' => 'People I love') as $key => $label): ?>
+                        <label><input type="checkbox" name="<?php echo esc_attr($key); ?>" value="1" <?php checked($filters[$key]); ?>> <?php echo esc_html($label); ?></label>
+                    <?php endforeach; ?>
+                </fieldset>
+                <button type="submit">Apply filters</button>
+                <p class="mmgr-directory-filter-help">Filters can be combined. Chemistry matches are your top 10 matches; love refers to profiles you have loved.</p>
+            </form>
             <?php if (empty($members)): ?>
                 <p style="text-align:center;padding:40px;color:#666;">
-                    No members with community aliases yet. 🤷
+                    <?php echo $has_filters ? 'No members match your search and filters.' : 'No members with community aliases yet. 🤷'; ?>
                 </p>
             <?php else: ?>
                 <table class="mmgr-directory-table">
@@ -5106,7 +5169,7 @@ add_shortcode('mmgr_members_directory', function() {
                                 $m['id']
                             ));
                             // Friendship status (skip self)
-                            $dir_friend_status = ($m['id'] === $member['id']) ? 'self' : mmgr_get_friendship_status((int)$member['id'], (int)$m['id']);
+                            $dir_friend_status = ((int)$m['id'] === (int)$member['id']) ? 'self' : mmgr_get_friendship_status((int)$member['id'], (int)$m['id']);
                         ?>
                             <tr>
                                 <!-- Photo -->
@@ -5264,6 +5327,10 @@ add_shortcode('mmgr_members_directory', function() {
             .then(r => r.json())
             .then(d => {
                 if (d.success) {
+                    if (<?php echo $filters['loved'] ? 'true' : 'false'; ?> && !d.data.liked) {
+                        window.location.reload();
+                        return;
+                    }
                     if (d.data.liked) {
                         button.classList.add('liked');
                         button.textContent = '❤';
@@ -5373,6 +5440,10 @@ add_shortcode('mmgr_members_directory', function() {
                 btn.disabled = false;
                 if (data.success) {
                     const newStatus = data.data.status;
+                    if (<?php echo $filters['friends'] ? 'true' : 'false'; ?> && newStatus !== 'accepted') {
+                        window.location.reload();
+                        return;
+                    }
                     if (newStatus === 'pending_sent') {
                         btn.textContent = '⏳';
                         btn.title = 'Request sent – click to cancel';
@@ -6014,17 +6085,6 @@ add_shortcode('mmgr_member_community_profile', function() {
                     return $out;
                 };
 
-                // Compute overall compatibility % between two score arrays (0–100)
-                $cc_compat_score = function($scores_a, $scores_b) {
-                    $shared = array_intersect_key($scores_a, $scores_b);
-                    if (empty($shared)) return null;
-                    $total = 0;
-                    foreach (array_keys($shared) as $tid) {
-                        $total += 100 - abs($scores_a[$tid] - $scores_b[$tid]);
-                    }
-                    return (int) round($total / count($shared));
-                };
-
                 // Current member's scores
                 $my_scores = $cc_get_scores((int) $current_member['id']);
 
@@ -6116,41 +6176,7 @@ add_shortcode('mmgr_member_community_profile', function() {
 
                 // ── My Chemistry Matches ──────────────────────────────────────────
                 if ($wpdb->get_var("SHOW TABLES LIKE '$cc_dismiss_tbl'") === $cc_dismiss_tbl):
-                    // Dismissed member IDs
-                    $dismissed_ids = $wpdb->get_col($wpdb->prepare(
-                        "SELECT dismissed_member_id FROM `$cc_dismiss_tbl` WHERE member_id = %d",
-                        (int) $current_member['id']
-                    ));
-                    $dismissed_ids = array_map('intval', $dismissed_ids);
-
-                    // All active members (except self) who have answered at least one chemistry question
-                    $exclude_ids   = array_merge(array((int)$current_member['id']), $dismissed_ids);
-                    $excl_ph       = implode(',', array_fill(0, count($exclude_ids), '%d'));
-
-                    $candidate_ids = $wpdb->get_col(
-                        $wpdb->prepare(
-                            "SELECT DISTINCT a.member_id FROM `$cc_answers_tbl` a
-                             JOIN `{$wpdb->prefix}memberships` m ON m.id = a.member_id AND m.active = 1
-                             WHERE a.member_id NOT IN ($excl_ph)
-                               AND (m.chemistry_privacy IS NULL OR m.chemistry_privacy != 'nobody')",
-                            ...$exclude_ids
-                        )
-                    );
-                    $candidate_ids = array_map('intval', $candidate_ids);
-
-                    // Compute compatibility for each candidate and pick top 10
-                    $match_scores = array();
-                    if (!empty($my_scores) && !empty($candidate_ids)) {
-                        foreach ($candidate_ids as $cid) {
-                            $c_scores = $cc_get_scores($cid);
-                            $score    = $cc_compat_score($my_scores, $c_scores);
-                            if ($score !== null) {
-                                $match_scores[$cid] = $score;
-                            }
-                        }
-                        arsort($match_scores);
-                        $match_scores = array_slice($match_scores, 0, 10, true);
-                    }
+                    $match_scores = mmgr_get_chemistry_matches((int) $current_member['id']);
 
                     if (!empty($match_scores)):
                         // Fetch member info for matched IDs
