@@ -30,6 +30,14 @@ function esc_js($value) { return addslashes($value); }
 function esc_sql($value) { return addslashes($value); }
 function wp_kses_post($value) { return $value; }
 function wpautop($value) { return '<p>' . $value . '</p>'; }
+function shortcode_unautop($value) { return preg_replace('/<p>(\[gallery[^\]]*\])<\/p>/', '$1', $value); }
+function get_shortcode_regex($tags) {
+    expect($tags === array('gallery'), 'Only gallery shortcodes are selected for event descriptions');
+    return '\[(\[?)(gallery)(?![\w-])([^\]]*?)(\/?)\](\]?)';
+}
+function do_shortcode_tag($match) {
+    return '<div class="gallery">Gallery ' . esc_attr($match[3]) . '</div>';
+}
 function get_option($key, $default = false) { global $options; return $options[$key] ?? $default; }
 function update_option($key, $value) { global $options; $options[$key] = $value; }
 function wp_create_nonce($action) { return 'test-nonce'; }
@@ -172,9 +180,16 @@ class TestDatabase {
             return $results;
         }
         if (str_contains($query, 'SELECT * FROM wp_membership_events')) {
-            return array_filter($this->events, function($event) use ($query) {
-                return $event['active'] && $this->event_is_visible($event, $query);
+            $past = str_contains($query, 'AND NOT (TIMESTAMP(');
+            $events = array_filter($this->events, function($event) use ($query, $past) {
+                return $event['active'] && ($this->event_is_visible($event, $query) !== $past);
             });
+            if ($past) {
+                usort($events, function($a, $b) {
+                    return strcmp($b['event_date'] . ' ' . ($b['start_time'] ?? ''), $a['event_date'] . ' ' . ($a['start_time'] ?? ''));
+                });
+            }
+            return $events;
         }
         return array();
     }
@@ -296,6 +311,29 @@ unset($_GET['tickets']);
 $html = $shortcodes['mmgr_member_events']();
 expect(substr_count($html, 'BUY TICKETS') === 1, 'Events page shows BUY TICKETS next to Going button');
 expect(!str_contains($html, '123 Secret Street'), 'Private note is not exposed on the Events listing');
+
+// Past events share the upcoming visibility boundary but never show RSVP or ticket controls.
+$wpdb->events = array(
+    array_merge($event, array('id' => 20, 'event_name' => 'Older past event', 'event_date' => '2026-10-09', 'description' => '<img src="photo.jpg">')),
+    array_merge($event, array('id' => 21, 'event_name' => 'Recent past event', 'event_date' => '2026-10-10', 'start_time' => '12:00:00', 'description' => '[gallery ids="1,2"] [other]')),
+    array_merge($event, array('id' => 22, 'event_name' => 'Still upcoming', 'event_date' => '2026-10-10', 'start_time' => '12:00:01')),
+    array_merge($event, array('id' => 23, 'event_name' => 'Hidden past event', 'event_date' => '2026-10-01', 'active' => 0)),
+);
+$html = $shortcodes['mmgr_member_events']();
+$past_html = substr($html, strpos($html, '<section class="mmgr-past-events"'));
+expect(str_contains($html, 'Still upcoming') && !str_contains($past_html, 'Still upcoming'), 'Event remains upcoming until 24 hours after its start');
+expect(strpos($past_html, 'Recent past event') < strpos($past_html, 'Older past event'), 'Past events are shown newest first, including the 24-hour boundary');
+expect(!str_contains($html, 'Hidden past event'), 'Inactive past events are not shown');
+expect(str_contains($past_html, 'photo.jpg') && str_contains($past_html, 'class="gallery"'), 'Past descriptions render images and galleries');
+expect(str_contains($past_html, '[other]'), 'Other shortcodes are not executed in descriptions');
+expect(!str_contains($past_html, 'BUY TICKETS') && !str_contains($past_html, 'rsvp-btn-') && !str_contains($past_html, '123 Secret Street'), 'Past events do not expose ticket controls, RSVP controls or private notes');
+$wpdb->events = array($wpdb->events[0]);
+$html = $shortcodes['mmgr_member_events']();
+expect(str_contains($html, 'No upcoming events scheduled.') && str_contains($html, 'Older past event'), 'Past events remain visible when there are no upcoming events');
+$wpdb->events = array(array_merge($event, array('description' => '[gallery ids="1,2"]')));
+expect(str_contains($shortcodes['mmgr_upcoming_events'](array()), 'class="gallery"'), 'Upcoming widget renders galleries');
+expect(str_contains(mmgr_render_event_tickets_page($paid, 5), 'class="gallery"'), 'Ticket page renders galleries');
+$wpdb->events = array($event, $plain_event);
 
 // Buy Tickets page
 $_GET['tickets'] = '5';
@@ -480,7 +518,8 @@ expect(!str_contains($html, 'Inactive event'), 'Inactive events remain hidden');
 expect(!str_contains(mmgr_render_member_paid_events($unpaid), '123 Secret Street'), 'Venue details remain private during the extended window');
 $local_time = '2026-10-11 20:00:00';
 expect(!str_contains($shortcodes['mmgr_upcoming_events'](array()), 'Evening event'), 'Footer event expires exactly 24 hours after start');
-expect(!str_contains($shortcodes['mmgr_member_events'](), 'Evening event'), 'Events page expires exactly 24 hours after start');
+$html = $shortcodes['mmgr_member_events']();
+expect(!str_contains(strstr($html, '<section class="mmgr-past-events"', true), 'Evening event') && str_contains(strstr($html, '<section class="mmgr-past-events"'), 'Evening event'), 'Events page moves the event to Past Events exactly 24 hours after start');
 expect(str_contains(mmgr_get_portal_navigation('events', $paid), 'id="mmgr-stat-events-mobile" class="mmgr-nav-stat-count">1</span>'), 'Initial navigation count excludes expired events');
 mmgr_ajax_get_nav_stats();
 expect($GLOBALS['json_response']['events'] === 1, 'Refreshed navigation count excludes expired events');

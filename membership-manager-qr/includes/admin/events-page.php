@@ -179,7 +179,7 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
 
 ?>
 <div class="wrap">
-    <h1>📅 Upcoming Events & Advertising</h1>
+    <h1>📅 Events & Advertising</h1>
     
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
         <!-- Event Form -->
@@ -200,7 +200,7 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                     
                     <tr>
                         <th><label for="event_date">Event Date *</label></th>
-                        <td><input type="date" name="event_date" id="event_date" value="<?php echo esc_attr($editing_event['event_date'] ?? ''); ?>" required></td>
+                        <td><input type="date" name="event_date" id="event_date" value="<?php echo esc_attr($editing_event['event_date'] ?? ''); ?>" required><p class="description">Use a past date to add a past event. Active past events appear on the member Events page.</p></td>
                     </tr>
                     
                     <tr>
@@ -228,12 +228,13 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                                 array(
                                     'textarea_name' => 'description',
                                     'textarea_rows' => 8,
-                                    'media_buttons' => false,
+                                    'media_buttons' => true,
                                     'teeny'         => false,
                                     'quicktags'     => true,
                                 )
                             );
                             ?>
+                            <p class="description">Use Add Media to insert images or create a gallery in the description.</p>
                         </td>
                     </tr>
                     

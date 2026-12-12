@@ -191,6 +191,19 @@ function mmgr_get_portal_navigation($active_page = '', $member = null) {
 
 
 /**
+ * Render event descriptions, expanding only WordPress galleries.
+ */
+function mmgr_render_event_description($description) {
+    $html = wp_kses_post(wpautop($description));
+    if (strpos($html, '[gallery') !== false) {
+        $html = shortcode_unautop($html);
+        $html = preg_replace_callback('/' . get_shortcode_regex(array('gallery')) . '/', 'do_shortcode_tag', $html);
+    }
+    return '<style>.mmgr-event-description img { max-width:100%; height:auto; }</style>'
+        . '<div class="mmgr-event-description" style="overflow-wrap:anywhere;">' . $html . '</div>';
+}
+
+/**
  * Upcoming Events Widget for Portal Footer
  */
 add_shortcode('mmgr_upcoming_events', function($atts) {
@@ -297,7 +310,7 @@ add_shortcode('mmgr_upcoming_events', function($atts) {
                         
                         <?php if (!empty($event['description'])): ?>
                             <div style="margin:0 0 12px 0;color:#333;font-size:13px;line-height:1.5;">
-                                <?php echo wp_kses_post(wpautop($event['description'])); ?>
+                                <?php echo mmgr_render_event_description($event['description']); ?>
                             </div>
                         <?php endif; ?>
 
@@ -580,7 +593,7 @@ function mmgr_render_event_tickets_page($member, $event_id) {
                     <?php endif; ?>
                     <?php if (!empty($event['description'])): ?>
                         <div style="margin:0 0 12px 0;color:#333;font-size:14px;line-height:1.5;">
-                            <?php echo wp_kses_post(wpautop($event['description'])); ?>
+                            <?php echo mmgr_render_event_description($event['description']); ?>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -684,6 +697,12 @@ add_shortcode('mmgr_member_events', function() {
          ORDER BY event_date ASC, sort_order ASC",
         ARRAY_A
     );
+    $past_events = $wpdb->get_results(
+        "SELECT * FROM $events_table
+         WHERE active = 1 AND NOT (" . mmgr_event_visibility_sql() . ")
+         ORDER BY event_date DESC, start_time DESC, sort_order ASC",
+        ARRAY_A
+    );
 
     // Build attendee map
     $attendees_by_event = array();
@@ -774,7 +793,7 @@ add_shortcode('mmgr_member_events', function() {
 
                             <?php if (!empty($event['description'])): ?>
                                 <div style="margin:0 0 12px 0;color:#333;font-size:13px;line-height:1.5;">
-                                    <?php echo wp_kses_post(wpautop($event['description'])); ?>
+                                    <?php echo mmgr_render_event_description($event['description']); ?>
                                 </div>
                             <?php endif; ?>
 
@@ -814,11 +833,42 @@ add_shortcode('mmgr_member_events', function() {
                                     <div style="margin:0;font-size:12px;color:#666;line-height:1.6;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;"></div>
                                 </div>
                             <?php endif; ?>
+
                         </div>
                     </div>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
+
+        <section class="mmgr-past-events" style="margin-top:30px;">
+            <h2>Past Events</h2>
+            <?php if (empty($past_events)): ?>
+                <p>No past events to show.</p>
+            <?php else: ?>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:20px;">
+                    <?php foreach ($past_events as $event): ?>
+                        <article style="background:#fff;border:2px solid #9b51e0;border-radius:8px;overflow:hidden;">
+                            <?php if (!empty($event['image_url'])): ?>
+                                <img src="<?php echo esc_url($event['image_url']); ?>" style="width:100%;height:180px;object-fit:cover;" alt="">
+                            <?php endif; ?>
+                            <div style="padding:15px;">
+                                <h3 style="margin:0 0 8px;color:#0073aa;"><?php echo esc_html($event['event_name']); ?></h3>
+                                <p style="margin:0 0 8px;color:#666;font-size:14px;">📆 <?php echo esc_html(date('M d, Y', strtotime($event['event_date']))); ?></p>
+                                <?php if (!empty($event['start_time'])): ?>
+                                    <p style="margin:0 0 8px;color:#666;font-size:14px;">🕐 <?php echo esc_html(date('g:i A', strtotime($event['start_time']))); ?><?php if (!empty($event['end_time'])) echo ' - ' . esc_html(date('g:i A', strtotime($event['end_time']))); ?></p>
+                                <?php endif; ?>
+                                <?php if (!empty($event['location'])): ?>
+                                    <p style="margin:0 0 8px;color:#666;font-size:14px;">📍 <?php echo esc_html($event['location']); ?></p>
+                                <?php endif; ?>
+                                <?php if (!empty($event['description'])): ?>
+                                    <div style="color:#333;font-size:13px;line-height:1.5;"><?php echo mmgr_render_event_description($event['description']); ?></div>
+                                <?php endif; ?>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
     </div>
 
     <script>
