@@ -5237,7 +5237,12 @@ add_shortcode('mmgr_members_directory', function() {
         </div>
 
         <!-- Members Table -->
-        <div class="mmgr-portal-card">
+        <div class="mmgr-portal-card mmgr-directory-card">
+            <details class="mmgr-directory-filter-panel">
+                <summary>
+                    <span>FILTERS<?php if ($has_filters): ?> <span class="mmgr-directory-filter-active">(active)</span><?php endif; ?></span>
+                    <span class="mmgr-directory-filter-arrow" aria-hidden="true"></span>
+                </summary>
             <form method="get" class="mmgr-directory-filters">
                 <input type="hidden" name="usercod" value="<?php echo esc_attr($member['member_code']); ?>">
                 <label for="mmgr-directory-search">Search username or FetLife name</label>
@@ -5292,6 +5297,7 @@ add_shortcode('mmgr_members_directory', function() {
                 <button type="submit">Apply filters</button>
                 <p class="mmgr-directory-filter-help">Filters can be combined. Text filters match keywords; chemistry matches are your top 10 matches; love refers to profiles you have loved.</p>
             </form>
+            </details>
             <?php if (empty($members)): ?>
                 <p style="text-align:center;padding:40px;color:#666;">
                     <?php echo $has_filters ? 'No members match your search and filters.' : 'No members with community aliases yet. 🤷'; ?>
@@ -5300,7 +5306,7 @@ add_shortcode('mmgr_members_directory', function() {
                 <table class="mmgr-directory-table">
                     <thead>
                         <tr>
-                            <th style="width:80px;">Photo</th>
+                            <th>Photo</th>
                             <th>Alias</th>
                         </tr>
                     </thead>
@@ -5324,7 +5330,7 @@ add_shortcode('mmgr_members_directory', function() {
                                              onclick="viewCommunityProfile(<?php echo $m['id']; ?>)"
                                              alt="<?php echo esc_attr(mmgr_unescape_alias($m['community_alias'])); ?>">
                                     <?php else: ?>
-                                        <div style="width:60px;height:60px;border-radius:50%;background:#f0f0f0;display:flex;align-items:center;justify-content:center;font-size:30px;border:3px solid #ccc;cursor:pointer;" 
+                                        <div class="mmgr-directory-placeholder" style="width:60px;height:60px;border-radius:50%;background:#f0f0f0;display:flex;align-items:center;justify-content:center;font-size:30px;border:3px solid #ccc;cursor:pointer;"
                                              onclick="viewCommunityProfile(<?php echo $m['id']; ?>)">
                                             👤
                                         </div>

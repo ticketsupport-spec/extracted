@@ -531,8 +531,58 @@ add_action('wp_head', function() {
     /* ============================================
        MEMBERS DIRECTORY TABLE
        ============================================ */
-    .mmgr-directory-filters {
+    .mmgr-directory-filter-panel {
         margin-bottom: 20px;
+    }
+
+    .mmgr-directory-filter-panel > summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 48px;
+        padding: 12px 16px;
+        border: 1px solid #d8c9e8;
+        border-radius: 8px;
+        background: #fbf8ff;
+        color: var(--portal-primary-dark);
+        font-weight: 700;
+        cursor: pointer;
+        list-style: none;
+    }
+
+    .mmgr-directory-filter-panel > summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .mmgr-directory-filter-panel > summary:focus-visible {
+        outline: 3px solid rgba(155, 81, 224, 0.35);
+        outline-offset: 2px;
+    }
+
+    .mmgr-directory-filter-active {
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .mmgr-directory-filter-arrow {
+        width: 10px;
+        height: 10px;
+        flex: 0 0 10px;
+        border-right: 3px solid currentColor;
+        border-bottom: 3px solid currentColor;
+        transform: rotate(45deg);
+        margin: 0 3px 5px 0;
+    }
+
+    .mmgr-directory-filter-panel[open] .mmgr-directory-filter-arrow {
+        transform: rotate(225deg);
+        margin: 5px 3px 0 0;
+    }
+
+    .mmgr-directory-filters {
+        padding-top: 16px;
+        min-width: 0;
     }
 
     .mmgr-directory-filters > label[for="mmgr-directory-search"] {
@@ -631,6 +681,7 @@ add_action('wp_head', function() {
         border: 0;
         padding: 0;
         margin: 0 0 14px;
+        min-width: 0;
     }
 
     .mmgr-directory-filters legend {
@@ -675,10 +726,8 @@ add_action('wp_head', function() {
         outline-offset: 2px;
     }
 
-    .mmgr-directory-option-selects {
-        border: 0;
-        padding: 0;
-        margin: 0 0 14px;
+    .mmgr-directory-filters fieldset.mmgr-directory-option-selects {
+        display: block;
     }
 
     .mmgr-directory-option-selects legend {
@@ -688,13 +737,14 @@ add_action('wp_head', function() {
 
     .mmgr-directory-option-selects-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        grid-template-columns: minmax(0, 1fr);
         gap: 12px;
     }
 
     .mmgr-directory-option-selects-grid label,
     .mmgr-directory-keyword-filters label {
         display: grid;
+        min-width: 0;
         gap: 6px;
         color: #4a3b57;
         font-size: 14px;
@@ -703,6 +753,8 @@ add_action('wp_head', function() {
 
     .mmgr-directory-option-selects select {
         width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
         min-height: 100px;
         padding: 8px;
         border: 1px solid #d8c9e8;
@@ -727,13 +779,15 @@ add_action('wp_head', function() {
 
     .mmgr-directory-keyword-filters {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        grid-template-columns: minmax(0, 1fr);
         gap: 12px;
         margin: 0 0 16px;
     }
 
     .mmgr-directory-keyword-filters input[type="search"] {
         width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
         min-height: 42px;
         padding: 9px 12px;
         border: 1px solid #d8c9e8;
@@ -770,6 +824,7 @@ add_action('wp_head', function() {
 
     .mmgr-directory-table {
         width: 100%;
+        table-layout: fixed;
         border-collapse: collapse;
         background: white;
         border-radius: 12px;
@@ -794,6 +849,10 @@ add_action('wp_head', function() {
     
     .mmgr-directory-table thead th:last-child {
         border-right: none;
+    }
+
+    .mmgr-directory-table thead th:first-child {
+        width: 80px;
     }
     
     .mmgr-directory-table tbody tr {
@@ -832,6 +891,7 @@ add_action('wp_head', function() {
     .mmgr-directory-alias {
         font-size: 18px;
         font-weight: bold;
+        overflow-wrap: anywhere;
         color: var(--portal-primary);
         cursor: pointer;
         transition: color 0.3s;
@@ -924,6 +984,32 @@ add_action('wp_head', function() {
         font-size: 13px;
         margin-top: 20px;
         font-weight: 500;
+    }
+
+    @media (max-width: 600px) {
+        .mmgr-portal-card.mmgr-directory-card {
+            padding: 15px;
+        }
+
+        .mmgr-directory-table thead th,
+        .mmgr-directory-table tbody td {
+            padding: 10px;
+        }
+
+        .mmgr-directory-table thead th:first-child {
+            width: 60px;
+        }
+
+        .mmgr-directory-photo,
+        .mmgr-directory-placeholder {
+            max-width: 54px;
+            max-height: 54px;
+        }
+
+        .mmgr-directory-btn {
+            min-height: 44px;
+            padding: 8px 12px;
+        }
     }
 
     /* ============================================
