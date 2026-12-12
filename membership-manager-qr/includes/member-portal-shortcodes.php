@@ -204,6 +204,21 @@ function mmgr_render_event_description($description) {
 }
 
 /**
+ * Render an RSVP button for an event card.
+ */
+function mmgr_render_event_rsvp_button($event_id, $is_going, $handler, $position = 'bottom') {
+    $event_id = (int) $event_id;
+    $button_id = 'rsvp-btn-' . ($position === 'top' ? 'top-' : '') . $event_id;
+    $label = $is_going ? '✅ Going – Remove Me' : '📌 Mark as Going';
+    $background = $is_going ? '#28a745' : '#9b51e0';
+
+    return '<button id="' . esc_attr($button_id) . '" data-rsvp-event="' . $event_id . '"'
+        . ' onclick="' . esc_attr($handler) . '(' . $event_id . ', this)"'
+        . ' style="margin-bottom:12px;padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:bold;background:'
+        . $background . ';color:white;">' . $label . '</button>';
+}
+
+/**
  * Upcoming Events Widget for Portal Footer
  */
 add_shortcode('mmgr_upcoming_events', function($atts) {
@@ -282,6 +297,13 @@ add_shortcode('mmgr_upcoming_events', function($atts) {
                             📅
                         </div>
                     <?php endif; ?>
+
+                    <?php if ($current_member): ?>
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;padding:10px 15px 0;">
+                            <?php echo mmgr_render_event_rsvp_button($event_id, $is_going, 'mmgrToggleRsvp', 'top'); ?>
+                            <?php echo mmgr_render_buy_tickets_button($event, $current_member); ?>
+                        </div>
+                    <?php endif; ?>
                     
                     <div style="padding:15px;">
                         <h4 style="margin:0 0 8px 0;color:#0073aa;">
@@ -315,13 +337,7 @@ add_shortcode('mmgr_upcoming_events', function($atts) {
                         <?php endif; ?>
 
                         <?php if ($current_member): ?>
-                            <button
-                                id="rsvp-btn-<?php echo $event_id; ?>"
-                                onclick="mmgrToggleRsvp(<?php echo $event_id; ?>, this)"
-                                style="margin-bottom:12px;padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:bold;
-                                       background:<?php echo $is_going ? '#28a745' : '#9b51e0'; ?>;color:white;">
-                                <?php echo $is_going ? '✅ Going – Remove Me' : '📌 Mark as Going'; ?>
-                            </button>
+                            <?php echo mmgr_render_event_rsvp_button($event_id, $is_going, 'mmgrToggleRsvp'); ?>
                             <?php echo mmgr_render_buy_tickets_button($event, $current_member); ?>
                         <?php endif; ?>
 
@@ -372,8 +388,10 @@ add_shortcode('mmgr_upcoming_events', function($atts) {
             btn.disabled = false;
             if (!data.success) { alert(data.data || 'Error'); return; }
             var going = data.data.going;
-            btn.textContent = going ? '✅ Going – Remove Me' : '📌 Mark as Going';
-            btn.style.background = going ? '#28a745' : '#9b51e0';
+            document.querySelectorAll('[data-rsvp-event="' + eventId + '"]').forEach(function(rsvpBtn) {
+                rsvpBtn.textContent = going ? '✅ Going – Remove Me' : '📌 Mark as Going';
+                rsvpBtn.style.background = going ? '#28a745' : '#9b51e0';
+            });
             var listDiv = document.getElementById('rsvp-list-' + eventId);
             if (listDiv) {
                 var countEl  = listDiv.querySelector('p:first-child');
@@ -766,6 +784,11 @@ add_shortcode('mmgr_member_events', function() {
                             </div>
                         <?php endif; ?>
 
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;padding:10px 15px 0;">
+                            <?php echo mmgr_render_event_rsvp_button($event_id, $is_going, 'mmgrToggleRsvpPage', 'top'); ?>
+                            <?php echo mmgr_render_buy_tickets_button($event, $member); ?>
+                        </div>
+
                         <div style="padding:15px;">
                             <h4 style="margin:0 0 8px 0;color:#0073aa;">
                                 <?php echo esc_html($event['event_name']); ?>
@@ -797,13 +820,7 @@ add_shortcode('mmgr_member_events', function() {
                                 </div>
                             <?php endif; ?>
 
-                            <button
-                                id="rsvp-btn-<?php echo $event_id; ?>"
-                                onclick="mmgrToggleRsvpPage(<?php echo $event_id; ?>, this)"
-                                style="margin-bottom:12px;padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:bold;
-                                       background:<?php echo $is_going ? '#28a745' : '#9b51e0'; ?>;color:white;">
-                                <?php echo $is_going ? '✅ Going – Remove Me' : '📌 Mark as Going'; ?>
-                            </button>
+                            <?php echo mmgr_render_event_rsvp_button($event_id, $is_going, 'mmgrToggleRsvpPage'); ?>
                             <?php echo mmgr_render_buy_tickets_button($event, $member); ?>
 
                             <?php if (!empty($attendees)): ?>
@@ -884,8 +901,10 @@ add_shortcode('mmgr_member_events', function() {
             btn.disabled = false;
             if (!data.success) { alert(data.data || 'Error'); return; }
             var going = data.data.going;
-            btn.textContent = going ? '✅ Going – Remove Me' : '📌 Mark as Going';
-            btn.style.background = going ? '#28a745' : '#9b51e0';
+            document.querySelectorAll('[data-rsvp-event="' + eventId + '"]').forEach(function(rsvpBtn) {
+                rsvpBtn.textContent = going ? '✅ Going – Remove Me' : '📌 Mark as Going';
+                rsvpBtn.style.background = going ? '#28a745' : '#9b51e0';
+            });
             var listDiv = document.getElementById('rsvp-list-' + eventId);
             if (listDiv) {
                 var countEl = listDiv.querySelector('p:first-child');
@@ -1352,7 +1371,7 @@ add_shortcode('mmgr_member_dashboard', function() {
                 <table class="mmgr-info-table">
                     <tr>
                         <td><strong>Type:</strong></td>
-                        <td><?php echo esc_html($member['level']); ?></td>
+                        <td><?php echo esc_html($member['level']); ?><?php if (!empty($member['vip'])): ?> <span style="color:#d00;font-weight:bold;">(VIP)</span><?php endif; ?></td>
                     </tr>
                     <tr>
                         <td><strong>Member Since:</strong></td>

@@ -639,7 +639,9 @@ add_shortcode('membership_checkin', function($atts){
 
                 // Member details
                 html += '<div class="mmgr-member-info" style="flex:1 !important;">';
-                html += '<h2 class="mmgr-member-name" style="margin:0 0 5px 0 !important;color:#00a32a !important;font-size:1.25rem !important;">✅ ' + member.name + '</h2>';
+                html += '<h2 class="mmgr-member-name" style="margin:0 0 5px 0 !important;color:#00a32a !important;font-size:1.25rem !important;">✅ ' + member.name
+                     + (member.vip ? ' <span style="color:#d00 !important;font-weight:bold !important;">(VIP)</span>' : '')
+                     + '</h2>';
 
                 if (member.partner_name) {
                     html += '<p style="margin:5px 0 !important;font-size:14px !important;">+ ' + member.partner_name + '</p>';
