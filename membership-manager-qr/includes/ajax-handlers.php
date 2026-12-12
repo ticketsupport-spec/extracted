@@ -327,6 +327,7 @@ function mmgr_handle_checkin() {
             'partner_name' => !empty($member['partner_name']) ? $member['partner_name'] : '',
             'member_code' => $member['member_code'],
             'level' => !empty($member['level']) ? $member['level'] : 'N/A',
+            'vip' => !empty($member['vip']),
             'phone' => !empty($member['phone']) ? $member['phone'] : 'N/A',
             'email' => !empty($member['email']) ? $member['email'] : 'N/A',
             'photo_url' => !empty($member['photo_url']) ? $member['photo_url'] : '',

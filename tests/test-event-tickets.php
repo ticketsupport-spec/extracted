@@ -299,7 +299,8 @@ expect(mmgr_event_tickets_url(5, $paid) === 'https://example.com/member-events/?
 // Buy Tickets button on Upcoming Events
 $current_member = $paid;
 $html = $shortcodes['mmgr_upcoming_events'](array());
-expect(substr_count($html, 'BUY TICKETS') === 1, 'Widget shows BUY TICKETS only for ticketed events');
+expect(substr_count($html, 'BUY TICKETS') === 2, 'Widget shows BUY TICKETS at the top and bottom of ticketed events');
+expect(substr_count($html, 'data-rsvp-event="5"') === 2, 'Widget shows RSVP controls at the top and bottom of each event');
 expect(!str_contains($html, '123 Secret Street'), 'Private note is not exposed in Upcoming Events advertisements');
 expect(str_contains($html, '/member-events/?usercod=CODE8&amp;tickets=5'), 'Widget button links to ticket page');
 $current_member = null;
@@ -309,7 +310,8 @@ expect($html === '', 'Visitors do not see upcoming events or attendee details');
 $current_member = $paid;
 unset($_GET['tickets']);
 $html = $shortcodes['mmgr_member_events']();
-expect(substr_count($html, 'BUY TICKETS') === 1, 'Events page shows BUY TICKETS next to Going button');
+expect(substr_count($html, 'BUY TICKETS') === 2, 'Events page shows BUY TICKETS at the top and bottom of ticketed events');
+expect(substr_count($html, 'data-rsvp-event="5"') === 2, 'Events page shows RSVP controls at the top and bottom of each event');
 expect(!str_contains($html, '123 Secret Street'), 'Private note is not exposed on the Events listing');
 
 // Past events share the upcoming visibility boundary but never show RSVP or ticket controls.
@@ -385,10 +387,10 @@ expect(mmgr_get_member_today_event_ticket_statuses(7)[0]['paid_ticket_id'] === n
 $current_member = $paid;
 unset($_GET['tickets']);
 $html = $shortcodes['mmgr_upcoming_events'](array());
-expect(substr_count($html, 'YOU ARE GOING') === 2 && !str_contains($html, 'BUY TICKETS'), 'Widget replaces buy buttons for paid ticket holders');
+expect(substr_count($html, 'YOU ARE GOING') === 4 && !str_contains($html, 'BUY TICKETS'), 'Widget shows paid ticket status at the top and bottom');
 $html = $shortcodes['mmgr_member_events']();
-expect(substr_count($html, 'YOU ARE GOING') === 2 && !str_contains($html, 'BUY TICKETS'), 'Events page replaces buy buttons for paid ticket holders');
-expect(preg_match_all('/>\s*✅ Going – Remove Me\s*<\/button>/', $html) === 2, 'Paid ticket holders also have Going RSVP state');
+expect(substr_count($html, 'YOU ARE GOING') === 4 && !str_contains($html, 'BUY TICKETS'), 'Events page shows paid ticket status at the top and bottom');
+expect(preg_match_all('/>\s*✅ Going – Remove Me\s*<\/button>/', $html) === 4, 'Paid ticket holders also have Going RSVP state');
 expect(substr_count($html, '👥 Going (1)') === 2 && str_contains($html, 'Member 8'), 'Paid ticket holders appear in event Going lists');
 expect(str_contains(mmgr_render_buy_tickets_button($event, $unpaid), 'BUY TICKETS'), 'Another member still sees BUY TICKETS');
 expect(!mmgr_member_has_paid_event_ticket(0, 5), 'Missing member cannot have a paid ticket');

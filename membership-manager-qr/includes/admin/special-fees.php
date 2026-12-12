@@ -31,7 +31,7 @@ $fees = $wpdb->get_results("SELECT * FROM $tbl ORDER BY event_date DESC", ARRAY_
 
 ?>
 <div class="wrap">
-    <h1>Special Event Fees</h1>
+    <h1>Walk In Fees</h1>
     
     <p>Set special fees for specific dates (e.g., tournaments, events). These will override the normal daily fee.</p>
     

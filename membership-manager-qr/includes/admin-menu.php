@@ -102,8 +102,8 @@ add_action('admin_menu', function() {
     
     add_submenu_page(
         'membership_manager',
-		'Special Events',
-		'Special Events',
+		'Walk In Fees',
+		'Walk In Fees',
         'manage_options',
         'membership_special_fees',
         'mmgr_special_fees_page'
@@ -343,6 +343,47 @@ add_action('admin_menu', function() {
         'membership_admin_pwa',
         'mmgr_admin_pwa_page'
     );
+});
+
+add_action('admin_head', function() {
+    if (!current_user_can('manage_options') || !get_option('mmgr_hide_other_admin_menus', true)) {
+        return;
+    }
+    ?>
+    <style>
+        #adminmenu > li:not(#menu-dashboard):not(#menu-media):not(#toplevel_page_membership_manager) {
+            display: none !important;
+        }
+    </style>
+    <?php
+});
+
+add_action('admin_bar_menu', function($admin_bar) {
+    if (!current_user_can('manage_options')) {
+        return;
+    }
+
+    $menus_hidden = (bool) get_option('mmgr_hide_other_admin_menus', true);
+    $admin_bar->add_node(array(
+        'id' => 'mmgr-admin-menu-toggle',
+        'title' => $menus_hidden ? 'Show All Menus' : 'Hide Other Menus',
+        'href' => wp_nonce_url(admin_url('admin-post.php?action=mmgr_toggle_admin_menu'), 'mmgr_toggle_admin_menu'),
+        'meta' => array('title' => $menus_hidden ? 'Show all wp-admin menus' : 'Hide all but Dashboard, Media, and Memberships'),
+    ));
+}, 100);
+
+add_action('admin_post_mmgr_toggle_admin_menu', function() {
+    if (!current_user_can('manage_options')) {
+        wp_die('You do not have permission to change the admin menu visibility.');
+    }
+    check_admin_referer('mmgr_toggle_admin_menu');
+
+    $menus_hidden = (bool) get_option('mmgr_hide_other_admin_menus', true);
+    update_option('mmgr_hide_other_admin_menus', $menus_hidden ? 0 : 1);
+
+    $return_url = wp_get_referer();
+    wp_safe_redirect($return_url ?: admin_url('admin.php?page=membership_manager'));
+    exit;
 });
 
 /**

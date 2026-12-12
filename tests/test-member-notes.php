@@ -42,6 +42,7 @@ function mmgr_generate_member_code($name) { return 'TEST42'; }
 function mmgr_generate_qr_file($code) {}
 function mmgr_send_welcome_email($id) {}
 function mmgr_send_welcome_pm($id) {}
+function mmgr_get_daily_fee($level) { return 0; }
 
 class JsonResponse extends RuntimeException {
     public $data;
@@ -327,6 +328,36 @@ try {
 }
 expect(str_contains($wpdb->queries[0], 'member_id = 7 AND hidden = 0'), 'Check-in note query filters hidden notes');
 expect(str_contains($wpdb->queries[0], 'SELECT id, member_id, note, created_at'), 'Check-in provides identifiers for individual note actions');
+
+$wpdb = new NotesDatabase();
+$wpdb->table_exists = true;
+$wpdb->member = array(
+    'id' => 7, 'member_code' => 'TEST7', 'name' => 'VIP Member', 'level' => 'Couple',
+    'vip' => 1, 'paid' => 1, 'price' => 0,
+);
+$_POST = array('code' => 'TEST7');
+$checkin_response = null;
+try {
+    mmgr_handle_checkin();
+} catch (JsonResponse $response) {
+    $checkin_response = $response;
+}
+expect($checkin_response && $checkin_response->data['member']['vip'] === true, 'Check-in response includes the VIP flag');
+
+$wpdb = new NotesDatabase();
+$wpdb->table_exists = true;
+$wpdb->member = array(
+    'id' => 7, 'member_code' => 'TEST7', 'name' => 'Regular Member', 'level' => 'Single',
+    'vip' => 0, 'paid' => 1, 'price' => 0,
+);
+$_POST = array('code' => 'TEST7');
+$checkin_response = null;
+try {
+    mmgr_handle_checkin();
+} catch (JsonResponse $response) {
+    $checkin_response = $response;
+}
+expect($checkin_response && $checkin_response->data['member']['vip'] === false, 'Check-in response marks non-VIP members clearly');
 
 function checkin_note_action($operation, $note = '') {
     $_POST = array('nonce' => 'test-nonce', 'note_id' => 59, 'member_id' => 7, 'operation' => $operation, 'note' => $note);
