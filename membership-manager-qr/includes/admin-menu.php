@@ -111,8 +111,8 @@ add_action('admin_menu', function() {
 
 	add_submenu_page(
 		'membership_manager',
-		'Upcoming Events',
-		'Upcoming Events',
+		'Events',
+		'Events',
 		'manage_options',
 		'membership_events',
 		function() {
