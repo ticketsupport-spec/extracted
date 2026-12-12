@@ -127,6 +127,41 @@ function mmgr_ajax_checkin_note() {
 add_action('wp_ajax_mmgr_checkin', 'mmgr_handle_checkin');
 add_action('wp_ajax_nopriv_mmgr_checkin', 'mmgr_handle_checkin');
 
+function mmgr_get_recent_checkin_people_count() {
+    global $wpdb;
+
+    $visits_tbl = $wpdb->prefix . 'membership_visits';
+    $members_tbl = $wpdb->prefix . 'memberships';
+    $cutoff = wp_date('Y-m-d H:i:s', time() - 10 * HOUR_IN_SECONDS);
+    $count = $wpdb->get_var($wpdb->prepare(
+        "SELECT COALESCE(SUM(CASE WHEN LOWER(TRIM(m.level)) LIKE '%%couple%%' THEN 2 ELSE 1 END), 0)
+         FROM `$visits_tbl` v
+         INNER JOIN `$members_tbl` m ON m.id = v.member_id
+         WHERE v.visit_time >= %s",
+        $cutoff
+    ));
+
+    if (!empty($wpdb->last_error)) {
+        error_log('[MMGR Check-In] Could not load recent people count: ' . $wpdb->last_error);
+        return new WP_Error('checkin_count_failed', 'Unable to load the current check-in count.');
+    }
+
+    return (int) $count;
+}
+
+add_action('wp_ajax_mmgr_checkin_people_count', 'mmgr_ajax_checkin_people_count');
+add_action('wp_ajax_nopriv_mmgr_checkin_people_count', 'mmgr_ajax_checkin_people_count');
+
+function mmgr_ajax_checkin_people_count() {
+    $count = mmgr_get_recent_checkin_people_count();
+    if (is_wp_error($count)) {
+        wp_send_json_error(array('message' => $count->get_error_message()), 500);
+        return;
+    }
+
+    wp_send_json_success(array('count' => $count));
+}
+
 function mmgr_handle_checkin() {
     global $wpdb;
     $tbl = $wpdb->prefix . 'memberships';

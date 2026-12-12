@@ -327,14 +327,15 @@ if (!empty($coc_content)): ?>
 add_shortcode('membership_checkin', function($atts){
     ob_start();
     
-    $checkin_title = get_option('mmgr_checkin_title', 'QR Code Scanner');
     $default_mode = get_option('mmgr_checkin_default_mode', 'hw');
+    $checkin_people_count = mmgr_get_recent_checkin_people_count();
+    $checkin_people_count_text = is_wp_error($checkin_people_count) ? '—' : (string) $checkin_people_count;
     
     $btn_base_style   = 'flex:1 !important;padding:10px 16px !important;border:2px solid #0073aa !important;border-radius:6px !important;background:#fff !important;color:#0073aa !important;font-size:14px !important;font-weight:600 !important;cursor:pointer !important;';
     $btn_active_style = 'flex:1 !important;padding:10px 16px !important;border:2px solid #0073aa !important;border-radius:6px !important;background:#0073aa !important;color:#fff !important;font-size:14px !important;font-weight:600 !important;cursor:pointer !important;';
     ?>
     <div class="mmgr-checkin-container" style="max-width:700px !important;margin:0 auto !important;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif !important;">
-        <h2 style="font-size:1.5rem !important;font-weight:700 !important;color:#9b51e0 !important;margin-bottom:20px !important;text-align:center !important;"><?php echo esc_html($checkin_title); ?></h2>
+        <h2 id="mmgr-checkin-people-count" style="font-size:1.5rem !important;font-weight:700 !important;color:#9b51e0 !important;margin-bottom:20px !important;text-align:center !important;">NUMBER OF PEOPLE CHECKED IN: <?php echo esc_html($checkin_people_count_text); ?></h2>
         
         <div class="mmgr-mode-switch" style="display:flex !important;gap:10px !important;margin-bottom:20px !important;flex-wrap:wrap !important;">
             <button onclick="switchMode('hw')" id="btn-hw" class="<?php echo $default_mode === 'hw' ? 'active' : ''; ?>" style="<?php echo $default_mode === 'hw' ? esc_attr($btn_active_style) : esc_attr($btn_base_style); ?>">📱 Hardware Scanner</button>
@@ -378,6 +379,23 @@ add_shortcode('membership_checkin', function($atts){
     const mmgrAjaxUrl   = '<?php echo admin_url('admin-ajax.php'); ?>';
     const mmgrNoteNonce = '<?php echo esc_js(wp_create_nonce('mmgr_checkin_note')); ?>';
     let mmgrCheckinPending = false;
+
+    function mmgrRefreshCheckinPeopleCount() {
+        const formData = new FormData();
+        formData.append('action', 'mmgr_checkin_people_count');
+        fetch(mmgrAjaxUrl, { method: 'POST', body: formData })
+            .then(response => response.json())
+            .then(data => {
+                if (!data.success || !data.data || typeof data.data.count !== 'number') {
+                    throw new Error(data.data && data.data.message ? data.data.message : 'Invalid check-in count response.');
+                }
+                document.getElementById('mmgr-checkin-people-count').textContent =
+                    'NUMBER OF PEOPLE CHECKED IN: ' + data.data.count;
+            })
+            .catch(error => console.error('Unable to refresh check-in people count:', error));
+    }
+
+    setInterval(mmgrRefreshCheckinPeopleCount, 60000);
     let mmgrNotePending = false;
 
     function mmgrRenderCheckinNotes(notes) {
@@ -1078,6 +1096,7 @@ add_shortcode('membership_checkin', function($atts){
 				.then(data => {
 					const result = document.getElementById('checkin-result');
 					if (data.success) {
+						mmgrRefreshCheckinPeopleCount();
 						result.innerHTML = '<div class="mmgr-success" style="background:#d4edda !important;border-left:4px solid #00a32a !important;color:#155724 !important;padding:12px 15px !important;border-radius:6px !important;margin:15px 0 !important;font-weight:600 !important;font-size:14px !important;">' + data.data.message + '</div>';
 						setTimeout(() => {
 							result.innerHTML = '';
