@@ -535,23 +535,99 @@ add_action('wp_head', function() {
         margin-bottom: 20px;
     }
 
+    .mmgr-directory-filters > label[for="mmgr-directory-search"] {
+        display: block;
+        color: #333;
+        font-weight: 700;
+        margin-bottom: 6px;
+    }
+
     .mmgr-directory-search {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 10px;
-        margin: 8px 0 14px;
+        gap: 8px;
+        margin: 8px 0 18px;
+        padding: 12px;
+        border: 1px solid #eadcf7;
+        border-radius: 12px;
+        background: #fbf8ff;
     }
 
-    .mmgr-directory-search input {
+    .mmgr-directory-search input[type="search"] {
         flex: 1 1 220px;
         min-width: 0;
+        min-height: 44px;
+        padding: 10px 14px;
+        border: 1px solid #d8c9e8;
+        border-radius: 8px;
+        background: #fff;
+        color: #333;
+        font: inherit;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .mmgr-directory-search input[type="search"]:focus {
+        outline: none;
+        border-color: var(--portal-primary);
+        box-shadow: 0 0 0 3px rgba(155, 81, 224, 0.16);
+    }
+
+    .mmgr-directory-search button,
+    .mmgr-directory-filters > button[type="submit"] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 10px 18px;
+        border: 0;
+        border-radius: 8px;
+        background: linear-gradient(135deg, var(--portal-primary), var(--portal-secondary));
+        color: #fff;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        transition: box-shadow 0.2s, transform 0.2s;
+    }
+
+    .mmgr-directory-search button:hover,
+    .mmgr-directory-filters > button[type="submit"]:hover {
+        box-shadow: 0 4px 10px rgba(125, 60, 184, 0.25);
+        transform: translateY(-1px);
+    }
+
+    .mmgr-directory-search a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 10px 16px;
+        border: 1px solid #d8c9e8;
+        border-radius: 8px;
+        background: #fff;
+        color: var(--portal-primary-dark);
+        font-weight: 600;
+        text-decoration: none;
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    .mmgr-directory-search a:hover {
+        border-color: var(--portal-primary);
+        background: #f5edfc;
+    }
+
+    .mmgr-directory-search button:focus-visible,
+    .mmgr-directory-search a:focus-visible,
+    .mmgr-directory-filters > button[type="submit"]:focus-visible {
+        outline: 3px solid rgba(155, 81, 224, 0.35);
+        outline-offset: 2px;
     }
 
     .mmgr-directory-filters fieldset {
         display: flex;
         flex-wrap: wrap;
-        gap: 10px 18px;
+        align-items: center;
+        gap: 8px;
         border: 0;
         padding: 0;
         margin: 0 0 14px;
@@ -559,17 +635,137 @@ add_action('wp_head', function() {
 
     .mmgr-directory-filters legend {
         font-weight: bold;
-        margin-bottom: 8px;
+        margin-bottom: 10px;
     }
 
     .mmgr-directory-filters label {
         cursor: pointer;
     }
 
+    .mmgr-directory-filters fieldset:not(.mmgr-directory-option-selects) label {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-height: 40px;
+        padding: 8px 12px;
+        border: 1px solid #e2d5ee;
+        border-radius: 999px;
+        background: #fff;
+        color: #4a3b57;
+        font-size: 14px;
+        font-weight: 600;
+        transition: background 0.2s, border-color 0.2s, color 0.2s;
+    }
+
+    .mmgr-directory-filters fieldset:not(.mmgr-directory-option-selects) label:hover {
+        border-color: var(--portal-primary);
+        background: #fbf8ff;
+    }
+
+    .mmgr-directory-filters fieldset:not(.mmgr-directory-option-selects) input[type="checkbox"] {
+        width: 17px;
+        height: 17px;
+        margin: 0;
+        accent-color: var(--portal-primary);
+        flex: 0 0 auto;
+    }
+
+    .mmgr-directory-filters fieldset:not(.mmgr-directory-option-selects) input[type="checkbox"]:focus-visible {
+        outline: 3px solid rgba(155, 81, 224, 0.3);
+        outline-offset: 2px;
+    }
+
+    .mmgr-directory-option-selects {
+        border: 0;
+        padding: 0;
+        margin: 0 0 14px;
+    }
+
+    .mmgr-directory-option-selects legend {
+        font-weight: 700;
+        margin-bottom: 10px;
+    }
+
+    .mmgr-directory-option-selects-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 12px;
+    }
+
+    .mmgr-directory-option-selects-grid label,
+    .mmgr-directory-keyword-filters label {
+        display: grid;
+        gap: 6px;
+        color: #4a3b57;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .mmgr-directory-option-selects select {
+        width: 100%;
+        min-height: 100px;
+        padding: 8px;
+        border: 1px solid #d8c9e8;
+        border-radius: 8px;
+        background: #fff;
+        color: #333;
+        font: inherit;
+    }
+
+    .mmgr-directory-option-selects select:focus,
+    .mmgr-directory-keyword-filters input[type="search"]:focus {
+        outline: none;
+        border-color: var(--portal-primary);
+        box-shadow: 0 0 0 3px rgba(155, 81, 224, 0.16);
+    }
+
+    .mmgr-directory-select-help {
+        color: #666;
+        font-size: 12px;
+        margin: 8px 0 0;
+    }
+
+    .mmgr-directory-keyword-filters {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 12px;
+        margin: 0 0 16px;
+    }
+
+    .mmgr-directory-keyword-filters input[type="search"] {
+        width: 100%;
+        min-height: 42px;
+        padding: 9px 12px;
+        border: 1px solid #d8c9e8;
+        border-radius: 8px;
+        background: #fff;
+        color: #333;
+        font: inherit;
+    }
+
     .mmgr-directory-filter-help {
         color: #666;
         font-size: 13px;
         margin: 10px 0 0;
+    }
+
+    @media (max-width: 600px) {
+        .mmgr-directory-search {
+            padding: 10px;
+        }
+
+        .mmgr-directory-search input[type="search"] {
+            flex-basis: 100%;
+        }
+
+        .mmgr-directory-search button,
+        .mmgr-directory-search a {
+            flex: 1 1 0;
+        }
+
+        .mmgr-directory-filters > button[type="submit"] {
+            width: 100%;
+        }
     }
 
     .mmgr-directory-table {

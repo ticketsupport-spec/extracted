@@ -25,6 +25,7 @@ function esc_sql($value) { return str_replace("'", "''", $value); }
 function wp_kses_post($value) { return $value; }
 function wp_create_nonce($action) { return 'nonce'; }
 function checked($value) { if ($value) echo 'checked="checked"'; }
+function selected($value) { if ($value) echo 'selected="selected"'; }
 function add_query_arg($key, $value, $url) { return $url . '?' . $key . '=' . rawurlencode($value); }
 
 class DirectoryDatabase {
@@ -38,6 +39,8 @@ class DirectoryDatabase {
             CREATE TABLE wp_memberships (id INTEGER, name TEXT, community_alias TEXT, community_photo_url TEXT, banned INTEGER, active INTEGER, chemistry_privacy TEXT, last_visited TEXT);
             CREATE TABLE wp_membership_bio_fields (id INTEGER, field_name TEXT, active INTEGER);
             CREATE TABLE wp_membership_bio_field_values (member_id INTEGER, field_id INTEGER, field_value TEXT);
+            CREATE TABLE wp_membership_sexual_orientations (id INTEGER, label TEXT, category TEXT, sort_order INTEGER, active INTEGER);
+            CREATE TABLE wp_membership_member_orientations (member_id INTEGER, orientation_id INTEGER);
             CREATE TABLE wp_membership_bio_photos (member_id INTEGER, photo_url TEXT);
             CREATE TABLE wp_membership_friends (requester_id INTEGER, requestee_id INTEGER, status TEXT);
             CREATE TABLE wp_membership_likes (id INTEGER, member_id INTEGER, liked_member_id INTEGER);
@@ -53,8 +56,19 @@ class DirectoryDatabase {
                 (5, 'Private', 'PrivateChem', 'private.jpg', 0, 1, 'nobody', NULL),
                 (6, 'Dismissed', 'Dismissed', 'dismissed.jpg', 0, 1, 'everyone', NULL),
                 (7, 'Inactive', 'Inactive', 'inactive.jpg', 0, 0, 'everyone', NULL);
-            INSERT INTO wp_membership_bio_fields VALUES (1, 'FetLife Name', 1), (2, 'FetLife Name', 0), (3, 'Other', 1);
-            INSERT INTO wp_membership_bio_field_values VALUES (2, 1, 'FetAlice'), (3, 2, 'HiddenFet'), (3, 3, 'NotFet');
+            INSERT INTO wp_membership_bio_fields VALUES
+                (1, 'FetLife Name', 1), (2, 'FetLife Name', 0), (3, 'Other', 1),
+                (4, 'Roles', 1), (5, 'Orientation', 1), (6, 'Keywords in looking for', 1), (7, 'Fetishes', 1);
+            INSERT INTO wp_membership_bio_field_values VALUES
+                (2, 1, 'FetAlice'), (3, 2, 'HiddenFet'), (3, 3, 'NotFet'),
+                (2, 4, 'Switch and versatile'), (2, 5, 'Non-binary'), (2, 6, 'Looking for dance partners'), (2, 7, 'Leather and rope'),
+                (3, 4, 'Top'), (3, 5, 'Man'), (3, 6, 'Looking for friends'), (3, 7, 'Latex');
+            INSERT INTO wp_membership_sexual_orientations VALUES
+                (1, 'Bisexual', 'sexual', 10, 1), (2, 'Asexual', 'sexual', 20, 1),
+                (3, 'Biromantic', 'romantic', 30, 1), (4, 'Aromantic', 'romantic', 40, 1),
+                (5, 'Open', 'relationship', 50, 1), (6, 'Archived', 'sexual', 60, 0);
+            INSERT INTO wp_membership_member_orientations VALUES
+                (2, 1), (2, 3), (2, 5), (3, 2), (3, 4);
             INSERT INTO wp_membership_bio_photos VALUES (2, 'photo.jpg');
             INSERT INTO wp_membership_friends VALUES (2, 1, 'accepted'), (1, 3, 'pending');
             INSERT INTO wp_membership_likes VALUES (1, 1, 2), (2, 3, 1);
@@ -130,6 +144,17 @@ expect(strpos($wpdb->directory_query, '100\\%\\_') !== false, 'Search binds lite
 $html = directory(array('friends' => '1', 'photo' => '1', 'gallery' => '1', 'loved' => '1', 'chemistry' => '1'));
 expect(shown($html, 'Alice') && !shown($html, 'Bob') && !shown($html, 'Banned'), 'Combined filters require all criteria');
 expect(strpos($html, 'name="friends" value="1" checked="checked"') !== false, 'Selected filters remain checked');
+expect(shown(directory(array('sexual_orientation' => array('1'))), 'Alice') && !shown(directory(array('sexual_orientation' => array('1'))), 'Bob'), 'Sexual orientation filters match selected active options');
+expect(shown(directory(array('sexual_orientation' => array('1', '2'))), 'Alice') && shown(directory(array('sexual_orientation' => array('1', '2'))), 'Bob'), 'Multiple sexual orientations use any-match behavior');
+expect(shown(directory(array('romantic_orientation' => array('3'))), 'Alice') && !shown(directory(array('romantic_orientation' => array('3'))), 'Bob'), 'Romantic orientation filters use the romantic category');
+expect(shown(directory(array('relationship_style' => array('5'))), 'Alice') && !shown(directory(array('relationship_style' => array('5'))), 'Bob'), 'Relationship style filters use the relationship category');
+expect(shown(directory(array('romantic_orientation' => array('1'))), 'Bob'), 'Orientation selections from another category are ignored');
+$html = directory(array('sexual_orientation' => array('1')));
+expect(strpos($html, '<option value="1" selected="selected">') !== false, 'Selected orientation options remain selected');
+expect(shown(directory(array('directory_roles' => 'versatile')), 'Alice') && !shown(directory(array('directory_roles' => 'versatile')), 'Bob'), 'Roles keyword filters match custom BIO field values');
+expect(shown(directory(array('directory_orientation' => 'non-binary')), 'Alice') && !shown(directory(array('directory_orientation' => 'non-binary')), 'Bob'), 'Custom orientation keyword filters match case-insensitively');
+expect(shown(directory(array('directory_looking_for' => 'dance')), 'Alice') && !shown(directory(array('directory_looking_for' => 'dance')), 'Bob'), 'Looking-for keyword filters match custom BIO field values');
+expect(shown(directory(array('directory_fetishes' => 'LATEX')), 'Bob') && !shown(directory(array('directory_fetishes' => 'LATEX')), 'Alice'), 'Fetish keyword filters match case-insensitively');
 expect(!shown(directory(array('friends' => '1')), 'Bob'), 'Pending requests are not friends');
 expect(!shown(directory(array('loved' => '1')), 'Bob'), 'Received likes do not count as sent loves');
 expect(!shown(directory(array('gallery' => '1')), 'Bob'), 'Only members with gallery photos match');
