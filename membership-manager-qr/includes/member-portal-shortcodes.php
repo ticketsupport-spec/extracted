@@ -5030,17 +5030,84 @@ add_shortcode('mmgr_members_directory', function() {
         $filters[$filter_name] = isset($_GET[$filter_name]) && $_GET[$filter_name] === '1';
     }
 
+    $orientation_filter_categories = array(
+        'sexual_orientation'  => array('category' => 'sexual', 'label' => 'Sexual orientation'),
+        'romantic_orientation' => array('category' => 'romantic', 'label' => 'Romantic orientation'),
+        'relationship_style'  => array('category' => 'relationship', 'label' => 'Relationship style'),
+    );
+    $orientation_options = array('sexual' => array(), 'romantic' => array(), 'relationship' => array());
+    $orientation_options_tbl = $wpdb->prefix . 'membership_sexual_orientations';
+    $orientation_selections_tbl = $wpdb->prefix . 'membership_member_orientations';
+    $has_orientation_tables = $wpdb->get_var("SHOW TABLES LIKE '$orientation_options_tbl'") === $orientation_options_tbl &&
+        $wpdb->get_var("SHOW TABLES LIKE '$orientation_selections_tbl'") === $orientation_selections_tbl;
+    if ($has_orientation_tables) {
+        $orientation_rows = $wpdb->get_results(
+            "SELECT id, label, category FROM `$orientation_options_tbl`
+             WHERE active = 1 AND category IN ('sexual', 'romantic', 'relationship')
+             ORDER BY sort_order, label",
+            ARRAY_A
+        );
+        foreach ($orientation_rows as $orientation_row) {
+            $category = $orientation_row['category'];
+            if (isset($orientation_options[$category])) {
+                $orientation_options[$category][] = array(
+                    'id' => (int) $orientation_row['id'],
+                    'label' => $orientation_row['label'],
+                );
+            }
+        }
+    }
+
+    $orientation_filters = array();
+    foreach ($orientation_filter_categories as $filter_name => $definition) {
+        $category = $definition['category'];
+        $valid_ids = array_map('intval', array_column($orientation_options[$category], 'id'));
+        $requested_ids = isset($_GET[$filter_name]) && is_array($_GET[$filter_name]) ? $_GET[$filter_name] : array();
+        $requested_ids = array_filter($requested_ids, function($id) {
+            return is_scalar($id) && preg_match('/^\d+$/', (string) $id);
+        });
+        $requested_ids = array_values(array_unique(array_map('intval', $requested_ids)));
+        $orientation_filters[$filter_name] = array_values(array_intersect($requested_ids, $valid_ids));
+    }
+
+    $bio_keyword_filter_definitions = array(
+        'directory_roles' => array('field_name' => 'roles', 'label' => 'Roles', 'placeholder' => 'Search roles'),
+        'directory_orientation' => array('field_name' => 'orientation', 'label' => 'Orientation', 'placeholder' => 'Search orientation'),
+        'directory_looking_for' => array('field_name' => 'keywords in looking for', 'label' => 'Keywords in looking for', 'placeholder' => 'Search what members are looking for'),
+        'directory_fetishes' => array('field_name' => 'fetishes', 'label' => 'Fetishes', 'placeholder' => 'Search fetishes'),
+    );
+    $bio_keyword_filters = array();
+    foreach ($bio_keyword_filter_definitions as $filter_name => $definition) {
+        $bio_keyword_filters[$filter_name] = isset($_GET[$filter_name]) && is_string($_GET[$filter_name])
+            ? sanitize_text_field(wp_unslash($_GET[$filter_name])) : '';
+    }
+
+    $bio_fields_tbl = $wpdb->prefix . 'membership_bio_fields';
+    $bio_values_tbl = $wpdb->prefix . 'membership_bio_field_values';
+    $has_bio_tables = $wpdb->get_var("SHOW TABLES LIKE '$bio_fields_tbl'") === $bio_fields_tbl &&
+        $wpdb->get_var("SHOW TABLES LIKE '$bio_values_tbl'") === $bio_values_tbl;
+    $available_bio_keyword_filters = array();
+    if ($has_bio_tables) {
+        $active_bio_field_names = $wpdb->get_results(
+            "SELECT LOWER(TRIM(field_name)) AS field_name FROM `$bio_fields_tbl` WHERE active = 1",
+            ARRAY_A
+        );
+        $active_bio_field_names = array_column($active_bio_field_names, 'field_name');
+        foreach ($bio_keyword_filter_definitions as $filter_name => $definition) {
+            if (in_array($definition['field_name'], $active_bio_field_names, true)) {
+                $available_bio_keyword_filters[] = $filter_name;
+            }
+        }
+    }
+
     $where = array("m.community_alias IS NOT NULL", "m.community_alias != ''", 'm.banned = 0');
     $args = array();
     if ($search !== '') {
         $like = '%' . $wpdb->esc_like($search) . '%';
         $search_sql = "REPLACE(m.community_alias, CHAR(92), '') LIKE %s";
         $args[] = $like;
-        $fields = $wpdb->prefix . 'membership_bio_fields';
-        $values = $wpdb->prefix . 'membership_bio_field_values';
-        if ($wpdb->get_var("SHOW TABLES LIKE '$fields'") === $fields &&
-            $wpdb->get_var("SHOW TABLES LIKE '$values'") === $values) {
-            $search_sql .= " OR EXISTS (SELECT 1 FROM $values v JOIN $fields f ON f.id = v.field_id
+        if ($has_bio_tables) {
+            $search_sql .= " OR EXISTS (SELECT 1 FROM $bio_values_tbl v JOIN $bio_fields_tbl f ON f.id = v.field_id
                 WHERE v.member_id = m.id AND f.active = 1 AND LOWER(TRIM(f.field_name)) = %s AND v.field_value LIKE %s)";
             $args[] = 'fetlife name';
             $args[] = $like;
@@ -5072,10 +5139,50 @@ add_shortcode('mmgr_members_directory', function() {
             $where[] = '1 = 0';
         }
     }
+    foreach ($orientation_filter_categories as $filter_name => $definition) {
+        $selected_ids = $orientation_filters[$filter_name];
+        if (!$has_orientation_tables || empty($selected_ids)) {
+            continue;
+        }
+        $placeholders = implode(',', array_fill(0, count($selected_ids), '%d'));
+        $where[] = "EXISTS (SELECT 1 FROM `$orientation_selections_tbl` s
+            JOIN `$orientation_options_tbl` o ON o.id = s.orientation_id
+            WHERE s.member_id = m.id AND o.active = 1 AND o.category = %s
+            AND s.orientation_id IN ($placeholders))";
+        $args[] = $definition['category'];
+        $args = array_merge($args, $selected_ids);
+    }
+    if ($has_bio_tables) {
+        foreach ($bio_keyword_filter_definitions as $filter_name => $definition) {
+            $keyword = $bio_keyword_filters[$filter_name];
+            if ($keyword === '' || !in_array($filter_name, $available_bio_keyword_filters, true)) {
+                continue;
+            }
+            $where[] = "EXISTS (SELECT 1 FROM `$bio_values_tbl` v JOIN `$bio_fields_tbl` f ON f.id = v.field_id
+                WHERE v.member_id = m.id AND f.active = 1 AND LOWER(TRIM(f.field_name)) = %s
+                AND LOWER(v.field_value) LIKE %s)";
+            $args[] = $definition['field_name'];
+            $args[] = '%' . $wpdb->esc_like(strtolower($keyword)) . '%';
+        }
+    }
     $query = "SELECT m.id, m.name, m.community_alias, m.community_photo_url
         FROM {$wpdb->prefix}memberships m WHERE " . implode(' AND ', $where) . ' ORDER BY m.community_alias ASC';
     $members = $wpdb->get_results($args ? $wpdb->prepare($query, $args) : $query, ARRAY_A);
-    $has_filters = $search !== '' || in_array(true, $filters, true);
+    $has_orientation_filters = false;
+    foreach ($orientation_filters as $selected_ids) {
+        if (!empty($selected_ids)) {
+            $has_orientation_filters = true;
+            break;
+        }
+    }
+    $has_keyword_filters = false;
+    foreach ($bio_keyword_filters as $keyword) {
+        if ($keyword !== '') {
+            $has_keyword_filters = true;
+            break;
+        }
+    }
+    $has_filters = $search !== '' || in_array(true, $filters, true) || $has_orientation_filters || $has_keyword_filters;
 
     // Get members who visited the website today and have a community alias
     $today_start = date('Y-m-d 00:00:00');
@@ -5145,8 +5252,45 @@ add_shortcode('mmgr_members_directory', function() {
                         <label><input type="checkbox" name="<?php echo esc_attr($key); ?>" value="1" <?php checked($filters[$key]); ?>> <?php echo esc_html($label); ?></label>
                     <?php endforeach; ?>
                 </fieldset>
+                <?php if ($has_orientation_tables && (!empty($orientation_options['sexual']) || !empty($orientation_options['romantic']) || !empty($orientation_options['relationship']))): ?>
+                    <fieldset class="mmgr-directory-option-selects">
+                        <legend>Orientation and relationship style</legend>
+                        <div class="mmgr-directory-option-selects-grid">
+                            <?php foreach ($orientation_filter_categories as $filter_name => $definition): ?>
+                                <?php
+                                $category = $definition['category'];
+                                if (empty($orientation_options[$category])) {
+                                    continue;
+                                }
+                                ?>
+                                <label for="mmgr-directory-<?php echo esc_attr($filter_name); ?>">
+                                    <span><?php echo esc_html($definition['label']); ?></span>
+                                    <select id="mmgr-directory-<?php echo esc_attr($filter_name); ?>" name="<?php echo esc_attr($filter_name); ?>[]" multiple size="<?php echo min(5, max(2, count($orientation_options[$category]))); ?>">
+                                        <?php foreach ($orientation_options[$category] as $option): ?>
+                                            <option value="<?php echo intval($option['id']); ?>" <?php selected(in_array((int) $option['id'], $orientation_filters[$filter_name], true)); ?>>
+                                                <?php echo esc_html($option['label']); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <p class="mmgr-directory-select-help">Select one or more options in each list. Filters from different lists are combined.</p>
+                    </fieldset>
+                <?php endif; ?>
+                <?php if (!empty($available_bio_keyword_filters)): ?>
+                    <div class="mmgr-directory-keyword-filters">
+                        <?php foreach ($available_bio_keyword_filters as $filter_name): ?>
+                            <?php $definition = $bio_keyword_filter_definitions[$filter_name]; ?>
+                            <label for="mmgr-<?php echo esc_attr($filter_name); ?>">
+                                <span><?php echo esc_html($definition['label']); ?></span>
+                                <input type="search" id="mmgr-<?php echo esc_attr($filter_name); ?>" name="<?php echo esc_attr($filter_name); ?>" value="<?php echo esc_attr($bio_keyword_filters[$filter_name]); ?>" placeholder="<?php echo esc_attr($definition['placeholder']); ?>">
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
                 <button type="submit">Apply filters</button>
-                <p class="mmgr-directory-filter-help">Filters can be combined. Chemistry matches are your top 10 matches; love refers to profiles you have loved.</p>
+                <p class="mmgr-directory-filter-help">Filters can be combined. Text filters match keywords; chemistry matches are your top 10 matches; love refers to profiles you have loved.</p>
             </form>
             <?php if (empty($members)): ?>
                 <p style="text-align:center;padding:40px;color:#666;">
