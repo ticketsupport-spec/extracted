@@ -1202,6 +1202,20 @@ add_shortcode('mmgr_member_login', function() {
 /**
  * Member Dashboard
  */
+function mmgr_render_dashboard_announcement($member) {
+    $announcement = get_option('mmgr_dashboard_announcement', array());
+    if (!is_array($announcement) || !isset($announcement['text']) || !is_string($announcement['text'])
+        || trim($announcement['text']) === '') {
+        return '';
+    }
+    if (!isset($announcement['audience']) || !in_array($announcement['audience'], array('all', 'paid'), true)
+        || ($announcement['audience'] === 'paid' && !mmgr_member_has_paid_membership($member))) {
+        return '';
+    }
+    return '<div class="mmgr-dashboard-announcement" style="color:#b00020;border:1px solid #b00020;border-radius:8px;padding:15px;margin-bottom:20px;font-weight:bold;overflow-wrap:anywhere;">'
+        . nl2br(esc_html($announcement['text'])) . '</div>';
+}
+
 add_shortcode('mmgr_member_dashboard', function() {
     // Prevent this page from being cached by page-caching plugins or CDNs.
     // Caching a member's personalised dashboard and then serving it to a
@@ -1340,6 +1354,7 @@ add_shortcode('mmgr_member_dashboard', function() {
             ?>
         </div>
         
+        <?php echo mmgr_render_dashboard_announcement($member); ?>
         <div class="mmgr-portal-grid">
             <!-- QR Code Card -->
             <div class="mmgr-portal-card">

@@ -81,6 +81,17 @@ add_action('admin_menu', function() {
         'membership_messages',
         'mmgr_admin_messages_page'
     );
+
+    add_submenu_page(
+        'membership_manager',
+        'Announcements',
+        'Announcements',
+        'manage_options',
+        'membership_announcements',
+        function() {
+            require MMGR_PLUGIN_DIR . 'includes/admin/announcements.php';
+        }
+    );
     
     add_submenu_page(
         'membership_manager',
