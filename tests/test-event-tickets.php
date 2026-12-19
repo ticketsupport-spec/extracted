@@ -40,6 +40,9 @@ function do_shortcode_tag($match) {
 }
 function get_option($key, $default = false) { global $options; return $options[$key] ?? $default; }
 function update_option($key, $value) { global $options; $options[$key] = $value; }
+function wp_get_attachment_image_url($id, $size) {
+    return $id === 99 ? false : 'https://example.com/ticket-' . $id . '.png?label="art"&size=' . $size;
+}
 function wp_create_nonce($action) { return 'test-nonce'; }
 function current_time($format) { global $local_time; return $local_time; }
 function date_i18n($format, $timestamp) { return date($format, $timestamp); }
@@ -405,6 +408,30 @@ $can_manage = false;
 expect(!mmgr_save_member_paid_tickets(8, array('5')), 'Members cannot grant themselves paid tickets');
 $can_manage = true;
 $html = mmgr_render_member_paid_events($paid);
+expect(substr_count($html, 'ADMIT TWO') === 2 && str_contains($html, 'mmgr-event-ticket'), 'Couple account gets ticket-style ADMIT TWO cards');
+expect(!str_contains($html, 'border:1px solid #b7dfca'), 'Paid tickets no longer use the green rounded border');
+foreach (array('Single', 'Single Female', '', '  COUPLES  ') as $level) {
+    $ticket_member = $paid;
+    $ticket_member['level'] = $level;
+    expect(str_contains(mmgr_render_member_paid_events($ticket_member), $level === '  COUPLES  ' ? 'ADMIT TWO' : 'ADMIT ONE'),
+        'Admission label follows the account type: ' . $level);
+}
+$options['mmgr_ticket_top_image_id'] = 21;
+$options['mmgr_ticket_bottom_image_id'] = 22;
+$artwork_html = mmgr_render_member_paid_events($paid);
+expect(substr_count($artwork_html, 'mmgr-ticket-top-image') === 2 && substr_count($artwork_html, 'mmgr-ticket-bottom-image') === 2,
+    'Each paid ticket displays both configured artwork images');
+expect(str_contains($artwork_html, 'ticket-21.png?label=&quot;art&quot;&amp;size=full'),
+    'Ticket artwork URL is escaped');
+expect(preg_match('/ticket-21.*ADMIT TWO.*Bring your costume.*ticket-22/s', $artwork_html) === 1,
+    'Top and bottom artwork surround admission and private event details');
+$options['mmgr_ticket_bottom_image_id'] = 0;
+expect(!str_contains(mmgr_render_member_paid_events($paid), 'mmgr-ticket-bottom-image') &&
+    str_contains(mmgr_render_member_paid_events($paid), 'mmgr-ticket-top-image'), 'Artwork can be removed independently');
+$options['mmgr_ticket_top_image_id'] = 99;
+expect(!str_contains(mmgr_render_member_paid_events($paid), 'mmgr-ticket-top-image'),
+    'Unavailable attachment falls back to the default ticket edge');
+unset($options['mmgr_ticket_top_image_id'], $options['mmgr_ticket_bottom_image_id']);
 expect(str_contains($html, 'Your upcoming events') && substr_count($html, '>PAID</span>') === 2, 'Paid ticket cards have heading and PAID badges');
 expect(str_contains($html, 'October 11, 2026') && str_contains($html, '8:00 PM'), 'Cards include event date and start time');
 expect(str_contains($html, '&lt;script&gt;') && !str_contains($html, '<script>'), 'Paid event titles are escaped');

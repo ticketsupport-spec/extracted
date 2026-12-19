@@ -34,8 +34,12 @@ already-assigned tickets remain editable even if ticket sales are turned off.
 Past and inactive event records are retained.
 
 Members see **Your upcoming events** below the **Download** button in **Your
-Digital Membership Card**, with rounded cards showing each prepaid event's
-title, date, time, and **PAID** badge. Ticket payment is independent of membership
+Digital Membership Card**, with ticket-style cards showing each prepaid event's
+title, date, time, and **PAID** badge. Couples show **ADMIT TWO**; other account
+types show **ADMIT ONE**. In **Memberships → Settings → Dashboard Ticket Artwork**,
+upload or select separate top and bottom images, then click **Save Ticket Artwork**.
+Images scale to the ticket width without cropping. Remove either image and save
+to restore its default ticket edge. Ticket payment is independent of membership
 payment. Marking an event ticket paid automatically adds the member to its
 **Going** list without duplicating an existing RSVP. Existing paid tickets for
 upcoming active events are also added when upgrading. Paid ticket holders see
