@@ -493,6 +493,12 @@ function mmgr_render_member_paid_events($member) {
         return '';
     }
     $events = mmgr_get_member_paid_events((int) $member['id']);
+    $admission = strpos(strtolower(trim($member['level'] ?? '')), 'couple') !== false ? 'ADMIT TWO' : 'ADMIT ONE';
+    $ticket_images = array();
+    foreach (array('top', 'bottom') as $position) {
+        $image_id = (int) get_option('mmgr_ticket_' . $position . '_image_id', 0);
+        $ticket_images[$position] = $image_id ? wp_get_attachment_image_url($image_id, 'full') : '';
+    }
     ob_start();
     ?>
     <section class="mmgr-paid-events" style="margin-top:24px;text-align:left;">
@@ -501,7 +507,14 @@ function mmgr_render_member_paid_events($member) {
             <p style="color:#666;font-size:14px;">No prepaid event tickets yet.</p>
         <?php else: ?>
             <?php foreach ($events as $event): ?>
-                <div class="mmgr-paid-event" style="background:#f0faf5;border:1px solid #b7dfca;border-radius:14px;padding:16px;margin-bottom:12px;overflow-wrap:anywhere;">
+                <div class="mmgr-paid-event mmgr-event-ticket" style="background:#fff4d6;color:#493712;margin-bottom:20px;overflow-wrap:anywhere;box-shadow:0 3px 10px rgba(0,0,0,.12);">
+                    <?php if ($ticket_images['top']): ?>
+                        <img class="mmgr-ticket-top-image" src="<?php echo esc_url($ticket_images['top']); ?>" alt="" style="display:block;width:100%;height:auto;">
+                    <?php else: ?>
+                        <div aria-hidden="true" style="height:12px;background:radial-gradient(circle at 10px 0,transparent 6px,#d9a441 7px) 0 0/20px 12px repeat-x;"></div>
+                    <?php endif; ?>
+                    <div style="padding:16px;">
+                    <div class="mmgr-ticket-admission" style="border-bottom:2px dashed #b48836;padding-bottom:12px;margin-bottom:12px;text-align:center;font-size:24px;font-weight:800;letter-spacing:2px;"><span aria-hidden="true">🎟️</span> <?php echo esc_html($admission); ?></div>
                     <span style="display:inline-block;background:#167443;color:#fff;border-radius:20px;padding:4px 12px;font-size:12px;font-weight:bold;margin-bottom:8px;"><?php echo !empty($event['vip_grant']) ? "VIP COMP'D" : 'PAID'; ?></span>
                     <h5 style="margin:0 0 6px;font-size:17px;"><?php echo esc_html($event['event_name']); ?></h5>
                     <time datetime="<?php echo esc_attr($event['event_date']); ?>" style="color:#43564b;font-size:14px;"><?php echo esc_html(date_i18n('F j, Y', strtotime($event['event_date']))); ?></time>
@@ -513,6 +526,12 @@ function mmgr_render_member_paid_events($member) {
                             <strong>Ticket Holder Info</strong>
                             <p style="margin:6px 0 0;"><?php echo nl2br(esc_html($event['ticket_paid_holder_note'])); ?></p>
                         </div>
+                    <?php endif; ?>
+                    </div>
+                    <?php if ($ticket_images['bottom']): ?>
+                        <img class="mmgr-ticket-bottom-image" src="<?php echo esc_url($ticket_images['bottom']); ?>" alt="" style="display:block;width:100%;height:auto;">
+                    <?php else: ?>
+                        <div aria-hidden="true" style="height:12px;background:radial-gradient(circle at 10px 12px,transparent 6px,#d9a441 7px) 0 0/20px 12px repeat-x;"></div>
                     <?php endif; ?>
                 </div>
             <?php endforeach; ?>

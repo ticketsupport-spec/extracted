@@ -150,6 +150,32 @@ function mmgr_settings_admin() {
     // Enqueue media uploader scripts before any HTML output
     wp_enqueue_media();
 
+    if (isset($_POST['mmgr_save_ticket_images'])) {
+        if (!current_user_can('manage_options') || !isset($_POST['mmgr_ticket_images_nonce']) || !wp_verify_nonce($_POST['mmgr_ticket_images_nonce'], 'mmgr_ticket_images')) {
+            echo '<div class="notice notice-error"><p>Ticket artwork was not saved. Please reload and try again.</p></div>';
+        } else {
+            $ticket_image_ids = array();
+            foreach (array('top', 'bottom') as $position) {
+                $key = 'mmgr_ticket_' . $position . '_image_id';
+                $ticket_image_ids[$key] = isset($_POST[$key]) ? absint($_POST[$key]) : 0;
+            }
+            $valid_images = true;
+            foreach ($ticket_image_ids as $image_id) {
+                if ($image_id && !wp_attachment_is_image($image_id)) {
+                    $valid_images = false;
+                }
+            }
+            if ($valid_images) {
+                foreach ($ticket_image_ids as $key => $image_id) {
+                    update_option($key, $image_id);
+                }
+                echo '<div class="notice notice-success"><p>Ticket artwork saved successfully!</p></div>';
+            } else {
+                echo '<div class="notice notice-error"><p>Ticket artwork was not saved. Select images from the media library.</p></div>';
+            }
+        }
+    }
+
     // Handle "Log Everyone Out" – clear all member session tokens
     if (isset($_POST['mmgr_logout_everyone']) && isset($_POST['mmgr_logout_everyone_nonce']) && wp_verify_nonce($_POST['mmgr_logout_everyone_nonce'], 'mmgr_logout_everyone') && current_user_can('manage_options')) {
         global $wpdb;
@@ -558,6 +584,71 @@ function mmgr_settings_admin() {
             <p><button type="submit" name="mmgr_save_settings" class="button button-primary button-large">💾 Save Settings</button></p>
         </form>
         
+        <hr>
+        <h2>Dashboard Ticket Artwork</h2>
+        <p>Customize the top and bottom of paid upcoming-event tickets on the member dashboard. Couples show ADMIT TWO; other accounts show ADMIT ONE. Without artwork, a ticket-style edge is used. Use wide images; each scales to the ticket width without cropping.</p>
+        <form method="post">
+            <?php wp_nonce_field('mmgr_ticket_images', 'mmgr_ticket_images_nonce'); ?>
+            <table class="form-table">
+                <?php foreach (array('top' => 'Top', 'bottom' => 'Bottom') as $position => $label):
+                    $image_id = (int) get_option('mmgr_ticket_' . $position . '_image_id', 0);
+                    $image_url = $image_id ? wp_get_attachment_image_url($image_id, 'full') : '';
+                    $field_id = 'mmgr_ticket_' . $position . '_image_id';
+                ?>
+                    <tr class="mmgr-ticket-artwork">
+                        <th><?php echo esc_html($label); ?> Ticket Image</th>
+                        <td>
+                            <input type="hidden" name="<?php echo esc_attr($field_id); ?>" id="<?php echo esc_attr($field_id); ?>" value="<?php echo esc_attr($image_id); ?>">
+                            <div class="mmgr-ticket-artwork-preview" style="max-width:320px;margin-bottom:10px;">
+                                <?php if ($image_url): ?>
+                                    <img src="<?php echo esc_url($image_url); ?>" alt="" style="display:block;max-width:100%;height:auto;">
+                                <?php endif; ?>
+                            </div>
+                            <button type="button" class="button mmgr-ticket-artwork-upload">Upload / Change <?php echo esc_html($label); ?> Image</button>
+                            <button type="button" class="button mmgr-ticket-artwork-remove" style="<?php echo $image_id ? '' : 'display:none;'; ?>">Remove</button>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </table>
+            <p><button type="submit" name="mmgr_save_ticket_images" class="button button-primary">Save Ticket Artwork</button></p>
+        </form>
+        <script>
+        (function() {
+            document.querySelectorAll('.mmgr-ticket-artwork').forEach(function(row) {
+                var field = row.querySelector('input');
+                var preview = row.querySelector('.mmgr-ticket-artwork-preview');
+                var remove = row.querySelector('.mmgr-ticket-artwork-remove');
+                var frame;
+                row.querySelector('.mmgr-ticket-artwork-upload').addEventListener('click', function() {
+                    if (!frame) {
+                        frame = wp.media({
+                            title: 'Select Ticket Artwork',
+                            button: { text: 'Use this image' },
+                            multiple: false,
+                            library: { type: 'image' }
+                        });
+                        frame.on('select', function() {
+                            var attachment = frame.state().get('selection').first().toJSON();
+                            field.value = attachment.id;
+                            var img = document.createElement('img');
+                            img.src = attachment.url;
+                            img.alt = '';
+                            img.style.cssText = 'display:block;max-width:100%;height:auto;';
+                            preview.replaceChildren(img);
+                            remove.style.display = '';
+                        });
+                    }
+                    frame.open();
+                });
+                remove.addEventListener('click', function() {
+                    field.value = '0';
+                    preview.replaceChildren();
+                    remove.style.display = 'none';
+                });
+            });
+        }());
+        </script>
+
         <hr>
         <h2>📱 PWA App Icon</h2>
         <?php
