@@ -150,6 +150,22 @@ function mmgr_settings_admin() {
     // Enqueue media uploader scripts before any HTML output
     wp_enqueue_media();
 
+    if (isset($_POST['mmgr_save_timezone'])) {
+        $timezone = $_POST['mmgr_site_timezone'] ?? '';
+        if (!current_user_can('manage_options') || !isset($_POST['mmgr_timezone_nonce']) ||
+            !wp_verify_nonce($_POST['mmgr_timezone_nonce'], 'mmgr_timezone') ||
+            !is_string($timezone) || !in_array($timezone, DateTimeZone::listIdentifiers(), true)) {
+            echo '<div class="notice notice-error"><p>Website time zone was not saved. Select a valid time zone and try again.</p></div>';
+        } else {
+            update_option('timezone_string', $timezone);
+            if (get_option('timezone_string') === $timezone) {
+                echo '<div class="notice notice-success"><p>Website time zone saved successfully.</p></div>';
+            } else {
+                echo '<div class="notice notice-error"><p>Website time zone could not be saved. Please try again.</p></div>';
+            }
+        }
+    }
+
     if (isset($_POST['mmgr_save_ticket_images'])) {
         if (!current_user_can('manage_options') || !isset($_POST['mmgr_ticket_images_nonce']) || !wp_verify_nonce($_POST['mmgr_ticket_images_nonce'], 'mmgr_ticket_images')) {
             echo '<div class="notice notice-error"><p>Ticket artwork was not saved. Please reload and try again.</p></div>';
@@ -324,6 +340,21 @@ function mmgr_settings_admin() {
     
     <div class="wrap">
         <h1>Membership Settings</h1>
+
+        <form method="post">
+            <?php wp_nonce_field('mmgr_timezone', 'mmgr_timezone_nonce'); ?>
+            <h2>Website Time Zone</h2>
+            <p>Current time zone: <strong><?php echo esc_html(wp_timezone_string()); ?></strong></p>
+            <label for="mmgr_site_timezone">Choose a time zone</label>
+            <select name="mmgr_site_timezone" id="mmgr_site_timezone" required>
+                <option value="">Select a city / time zone</option>
+                <?php foreach (DateTimeZone::listIdentifiers() as $timezone): ?>
+                    <option value="<?php echo esc_attr($timezone); ?>" <?php echo $timezone === wp_timezone_string() ? 'selected' : ''; ?>><?php echo esc_html($timezone); ?></option>
+                <?php endforeach; ?>
+            </select>
+            <button type="submit" name="mmgr_save_timezone" class="button">Save Website Time Zone</button>
+            <p class="description">This changes the WordPress time zone for the entire website. Scheduled ticket price increases keep the same exact moment and display in the new time zone.</p>
+        </form>
         
         <?php if (!empty($missing_pages)): ?>
             <div class="notice notice-warning" style="padding:20px;border-left:4px solid #ff9800;margin-bottom:20px;">

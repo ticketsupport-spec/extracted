@@ -45,6 +45,8 @@ function wp_get_attachment_image_url($id, $size) {
 }
 function wp_create_nonce($action) { return 'test-nonce'; }
 function current_time($format) { global $local_time; return $local_time; }
+function wp_timezone() { return new DateTimeZone('America/Toronto'); }
+function wp_timezone_string() { return 'America/Toronto'; }
 function date_i18n($format, $timestamp) { return date($format, $timestamp); }
 function current_user_can($capability) { global $can_manage; return $can_manage; }
 function get_current_user_id() { return 3; }
@@ -62,6 +64,8 @@ class TestDatabase {
     public $writes = 0;
     public $members = array();
     public $event_table_exists = false;
+    public $category_query_fails = false;
+    public $category_query = '';
 
     private function event_is_visible($event, $query) {
         if (strpos($query, 'TIMESTAMP(') === false) {
@@ -130,6 +134,20 @@ class TestDatabase {
         return null;
     }
     public function get_results($query, $format = null) {
+        if (str_contains($query, 'SELECT m.level, m.sex FROM wp_membership_member_event_tickets')) {
+            $this->category_query = $query;
+            if ($this->category_query_fails) {
+                return null;
+            }
+            preg_match('/t.event_id = (\d+)/', $query, $match);
+            $rows = array();
+            foreach ($this->tickets as $member_id => $tickets) {
+                if (isset($tickets[$match[1]])) {
+                    $rows[] = $this->members[$member_id] ?? array('level' => null, 'sex' => null);
+                }
+            }
+            return $rows;
+        }
         if (str_contains($query, 'FROM wp_membership_events e') && str_contains($query, 'e.event_date =')) {
             preg_match('/t.member_id = (\d+)/', $query, $member_match);
             preg_match("/e.event_date = '([^']+)'/", $query, $date_match);
@@ -278,6 +296,24 @@ $wpdb->members = array(7 => $unpaid, 8 => $paid, 9 => $expired, 10 => $youth);
 $prices = mmgr_get_event_ticket_prices($event);
 expect($prices === array('Single' => 20.0, 'Couple' => 35.5), 'Blank level prices are omitted');
 expect(mmgr_get_event_ticket_prices(array('ticket_prices' => null)) === array(), 'Missing prices decode to empty list');
+$increasing = array_merge($event, array('ticket_price_increase_at' => '2027-07-01 16:30:00', 'ticket_price_increase' => '12.50'));
+$cutoff = strtotime('2027-07-01 16:30:00 UTC');
+expect(mmgr_get_current_event_ticket_prices($increasing, $cutoff - 1)['Single'] === 20.0, 'Early-bird price applies before the cutoff');
+expect(mmgr_get_current_event_ticket_prices($increasing, $cutoff)['Single'] === 32.5 &&
+    mmgr_get_current_event_ticket_prices($increasing, $cutoff)['Couple'] === 48.0, 'Increase applies once per ticket at the cutoff');
+expect(!isset(mmgr_get_current_event_ticket_prices($increasing, $cutoff)['Youth']), 'Unpriced levels remain unavailable after the increase');
+expect(mmgr_ticket_cutoff_to_utc('2027-01-01T12:00') === '2027-01-01 17:00:00' &&
+    mmgr_ticket_cutoff_local('2027-07-01 16:30:00') === '2027-07-01T12:30', 'Cutoff conversion respects seasonal time zone offsets');
+expect(mmgr_ticket_cutoff_to_utc('2027-03-14T02:30') === false &&
+    mmgr_ticket_cutoff_to_utc('2027-11-07T01:30') === false, 'Nonexistent and repeated daylight-saving times are rejected');
+$raised = array_merge($event, array('ticket_price_increase_at' => gmdate('Y-m-d H:i:s', time() - 60), 'ticket_price_increase' => '12.50'));
+expect(mmgr_calculate_event_ticket_total($raised, $unpaid)['total'] === 182.5,
+    'Member total includes increased ticket price without increasing membership fee');
+$wpdb->events = array($raised);
+$raised_html = mmgr_render_event_tickets_page($unpaid, 5);
+expect(str_contains($raised_html, '$182.50') && str_contains($raised_html, 'America/Toronto') &&
+    str_contains($raised_html, 'not reserved until staff confirms'), 'Ticket page shows the current price, cutoff time zone and reservation notice');
+$wpdb->events = array($event, $plain_event);
 
 // Paid membership detection
 expect(!mmgr_member_has_paid_membership($unpaid), 'Unpaid member has no paid membership');
@@ -521,6 +557,43 @@ expect(mmgr_event_has_ticket_capacity($limited, $expired), 'Removing a ticket re
 expect(mmgr_save_member_paid_tickets(9, array('5')), 'A reopened place can be assigned');
 $wpdb->events[0]['ticket_limit'] = 1;
 expect(!mmgr_event_has_ticket_capacity($wpdb->events[0], $youth), 'Lowering limit below existing admissions leaves event sold out');
+
+// Category limits count tickets, independently of other categories and RSVPs.
+$man = array_merge($unpaid, array('sex' => 'Male'));
+$other_man = array_merge($expired, array('sex' => 'Male'));
+$lady = array_merge($youth, array('level' => 'Single', 'sex' => 'Female'));
+$couple = $paid;
+$wpdb->members = array(7 => $man, 8 => $couple, 9 => $other_man, 10 => $lady);
+$wpdb->tickets = array(7 => array(5 => array()), 8 => array(5 => array()));
+$wpdb->events = array(array_merge($event, array(
+    'ticket_limit_single_men' => 1, 'ticket_limit_single_ladies' => 1, 'ticket_limit_couples' => 1,
+)));
+$limited = $wpdb->events[0];
+expect(!mmgr_event_has_ticket_capacity($limited, $other_man), 'A single-man ticket cap counts existing paid tickets');
+expect(mmgr_event_has_ticket_capacity($limited, $lady), 'A full single-men category does not close single-ladies sales');
+expect(str_contains(mmgr_render_event_tickets_page($lady, 5), 'not reserved until staff confirms your ticket'), 'Limited event warns that payment instructions do not reserve a place');
+expect(!mmgr_event_has_ticket_capacity($limited, $couple), 'One couple ticket reaches a limit of one couple');
+expect(mmgr_event_has_ticket_capacity($limited, array_merge($other_man, array('vip' => 1))), 'VIP exemption also applies to category limits');
+expect(!mmgr_save_member_paid_tickets(9, array('5')), 'Admin cannot assign a ticket above its category limit');
+expect(str_contains($wpdb->category_query, 'FOR UPDATE'), 'Category counts use a locking read during assignment');
+$html = mmgr_render_buy_tickets_button($limited, $other_man);
+expect(str_contains($html, 'Max single men tickets sold at this time') && !str_contains($html, 'BUY TICKETS'), 'Full category replaces the buy button');
+$html = mmgr_render_event_tickets_page($other_man, 5);
+expect(str_contains($html, 'Max single men tickets sold at this time') && !str_contains($html, 'pay@example.com') && !str_contains($html, 'Cash in Person'), 'Direct links hide payment instructions for a full category');
+expect(mmgr_save_member_paid_tickets(10, array('5')), 'A different category can still receive a ticket');
+expect(str_contains(mmgr_render_buy_tickets_button($limited, $lady), 'YOU ARE GOING'), 'Existing ticket remains visible when its category fills');
+expect(!mmgr_event_has_ticket_capacity($limited, array_merge($lady, array('id' => 11))), 'Single-ladies limit is enforced');
+unset($wpdb->tickets[7][5]);
+expect(mmgr_event_has_ticket_capacity($limited, $other_man), 'Removing a ticket reopens its category');
+expect(mmgr_event_has_ticket_capacity(array_merge($limited, array('ticket_limit_couples' => 0)), $couple), 'Zero category limit is unlimited');
+$wpdb->category_query_fails = true;
+try {
+    mmgr_event_has_ticket_capacity($limited, $other_man);
+    expect(false, 'Category query errors must not allow sales');
+} catch (RuntimeException $e) {
+    expect(str_contains($e->getMessage(), 'availability'), 'Category query errors are surfaced');
+}
+$wpdb->category_query_fails = false;
 
 // Event advertisements and paid-holder details remain visible for 24 hours after start.
 $wpdb->events = array(

@@ -11,6 +11,7 @@ function wp_verify_nonce($nonce, $action) { return $nonce === 'valid'; }
 function absint($value) { return abs((int) $value); }
 function wp_attachment_is_image($id) { return in_array($id, array(21, 22), true); }
 function get_option($key, $default = false) { global $options; return $options[$key] ?? $default; }
+function wp_timezone_string() { return get_option('timezone_string', 'UTC'); }
 function update_option($key, $value) { global $options; $options[$key] = $value; }
 function wp_get_attachment_image_url($id, $size) { return 'https://example.com/' . $id . '.png'; }
 function esc_html($value) { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); }
@@ -73,5 +74,18 @@ $_POST['mmgr_ticket_images_nonce'] = 'valid';
 $can_manage = false;
 expect(str_contains(render_settings(), 'Please reload and try again.') && $options === $saved,
     'Non-admin cannot change artwork');
+$can_manage = true;
+$_POST = array('mmgr_save_timezone' => 1, 'mmgr_timezone_nonce' => 'valid', 'mmgr_site_timezone' => 'America/Toronto');
+expect(str_contains(render_settings(), 'Website time zone saved successfully') &&
+    $options['timezone_string'] === 'America/Toronto', 'Admin changes the WordPress site-wide time zone');
+$saved = $options;
+$_POST['mmgr_site_timezone'] = 'Invalid/Timezone';
+expect(str_contains(render_settings(), 'time zone was not saved') && $options === $saved, 'Invalid time zones are rejected');
+$_POST['mmgr_site_timezone'] = 'Europe/London';
+$_POST['mmgr_timezone_nonce'] = 'invalid';
+expect(str_contains(render_settings(), 'time zone was not saved') && $options === $saved, 'Invalid nonce cannot change site time zone');
+$_POST['mmgr_timezone_nonce'] = 'valid';
+$can_manage = false;
+expect(str_contains(render_settings(), 'time zone was not saved') && $options === $saved, 'Non-admin cannot change site time zone');
 
 echo "\nResults: $passed passed, 0 failed\n";

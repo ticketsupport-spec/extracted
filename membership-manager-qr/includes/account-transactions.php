@@ -307,9 +307,17 @@ function mmgr_save_admin_account($member_id, $data, $request) {
                 $activity = 'ticket_removed';
                 $label = 'TICKET ACCESS REMOVED (not a refund)';
                 if ($selected) {
-                    $prices = mmgr_get_event_ticket_prices($event);
-                    if ($method === 'paid' && !isset($prices[$data['level']])) {
-                        throw new RuntimeException('No ticket price for membership level');
+                    if ($method === 'paid') {
+                        $current_event = $wpdb->get_row($wpdb->prepare(
+                            "SELECT * FROM {$wpdb->prefix}membership_events WHERE id = %d FOR UPDATE", $id
+                        ), ARRAY_A);
+                        if (!$current_event) {
+                            throw new RuntimeException('Unable to load event ticket price');
+                        }
+                        $prices = mmgr_get_current_event_ticket_prices($current_event);
+                        if (!isset($prices[$data['level']])) {
+                            throw new RuntimeException('No ticket price for membership level');
+                        }
                     }
                     $amount = $method === 'comp' ? 0 : $prices[$data['level']];
                     $activity = $method === 'comp' ? 'ticket_comp' : 'ticket_sale';

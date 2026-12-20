@@ -553,9 +553,11 @@ function mmgr_render_buy_tickets_button($event, $member) {
     if (empty($event['tickets_enabled'])) {
         return '';
     }
-    if (!mmgr_event_has_ticket_capacity($event, $member)) {
+    $capacity_reason = mmgr_event_ticket_capacity_reason($event, $member);
+    if ($capacity_reason !== '') {
         return '<span class="mmgr-sold-out-status" aria-disabled="true"'
-            . ' style="display:inline-block;margin-bottom:12px;padding:8px 16px;border-radius:6px;font-size:13px;font-weight:bold;background:#666;color:white;">SOLD OUT</span>';
+            . ' style="display:inline-block;margin-bottom:12px;padding:8px 16px;border-radius:6px;font-size:13px;font-weight:bold;background:#666;color:white;">'
+            . esc_html($capacity_reason === 'total' ? 'SOLD OUT' : mmgr_event_ticket_sold_out_message($capacity_reason)) . '</span>';
     }
     return '<a href="' . esc_url(mmgr_event_tickets_url((int) $event['id'], $member)) . '" class="mmgr-buy-tickets-btn"'
         . ' style="display:inline-block;margin-bottom:12px;padding:8px 16px;border:none;border-radius:6px;font-size:13px;font-weight:bold;background:#ff9800;color:white;text-decoration:none;">'
@@ -583,6 +585,9 @@ function mmgr_render_event_tickets_page($member, $event_id) {
     $money = function($amount) {
         return '$' . number_format((float) $amount, 2);
     };
+    $capacity_reason = $event && !empty($event['tickets_enabled']) &&
+        !mmgr_member_has_paid_event_ticket((int) $member['id'], (int) $event['id'])
+        ? mmgr_event_ticket_capacity_reason($event, $member) : '';
 
     ob_start();
     ?>
@@ -601,8 +606,8 @@ function mmgr_render_event_tickets_page($member, $event_id) {
             </div>
         <?php elseif (mmgr_member_has_paid_event_ticket((int) $member['id'], (int) $event['id'])): ?>
             <div class="mmgr-portal-card"><p><?php echo !empty($member['vip']) ? "VIP COMP'D TICKET — " : ''; ?>YOU ARE GOING. You already have a ticket to this event.</p></div>
-        <?php elseif (!mmgr_event_has_ticket_capacity($event, $member)): ?>
-            <div class="mmgr-portal-card"><p>SOLD OUT — There are not enough places available for your ticket.</p></div>
+        <?php elseif ($capacity_reason !== ''): ?>
+            <div class="mmgr-portal-card"><p><?php echo esc_html(mmgr_event_ticket_sold_out_message($capacity_reason)); ?></p></div>
         <?php else:
             $calc = mmgr_calculate_event_ticket_total($event, $member);
         ?>
@@ -664,12 +669,21 @@ function mmgr_render_event_tickets_page($member, $event_id) {
                     <?php else: ?>
                         <p style="margin-top:10px;color:#28a745;font-size:13px;">✅ Your membership is paid – you only pay the event ticket price.</p>
                     <?php endif; ?>
+                    <?php if (!empty($event['ticket_price_increase_at'])): ?>
+                        <p>Ticket prices increase by <?php echo esc_html($money($event['ticket_price_increase'])); ?> at
+                            <?php echo esc_html(str_replace('T', ' ', mmgr_ticket_cutoff_local($event['ticket_price_increase_at'])) . ' ' . wp_timezone_string()); ?>.
+                            The price shown is current and is not reserved until staff confirms your ticket.</p>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
 
             <?php if ($calc['available']): ?>
                 <div class="mmgr-portal-card" style="margin-top:20px;">
                     <h3 style="margin-top:0;">💳 How to Buy</h3>
+                    <?php if (!empty($event['ticket_limit']) || !empty($event['ticket_limit_single_men']) ||
+                        !empty($event['ticket_limit_single_ladies']) || !empty($event['ticket_limit_couples'])): ?>
+                        <p>Availability is not reserved until staff confirms your ticket. Please check with staff before sending payment.</p>
+                    <?php endif; ?>
                     <?php if (empty($event['ticket_pay_cash']) && empty($event['ticket_pay_etransfer'])): ?>
                         <p>Please contact us to arrange payment for your ticket.</p>
                     <?php endif; ?>
