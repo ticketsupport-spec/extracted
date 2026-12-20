@@ -23,6 +23,7 @@ function wp_nonce_field($action, $name) {}
 function wp_editor($content, $id, $settings) {}
 function checked($value, $expected) {}
 function wp_timezone_string() { return 'UTC'; }
+function mmgr_ensure_checkin_scans_table() { return true; }
 
 class SummaryDatabase {
     public $prefix = 'wp_';
@@ -42,7 +43,8 @@ class SummaryDatabase {
             $this->last_error = $this->roster_error ? 'Database error' : '';
             expect(str_contains($query, 'membership_event_rsvps') && str_contains($query, 'UNION'), 'Roster combines RSVPs and ticket holders without duplicates');
             expect(str_contains($query, "a.activity IN ('ticket_sale', 'ticket_comp', 'ticket_removed')") && str_contains($query, 'a.created_at >= t.created_at'), 'Ticket status comes from current ticket activity');
-            expect(str_contains($query, 'membership_visits') && str_contains($query, 'DATE_ADD(e.event_date, INTERVAL 1 DAY)'), 'Check-in status uses recorded visits on the event date');
+            expect(str_contains($query, 'membership_visits') && str_contains($query, 'DATE_ADD(e.event_date, INTERVAL 1 DAY)') &&
+                str_contains($query, 'membership_checkin_scans') && str_contains($query, 's.scan_date = e.event_date'), 'Check-in status uses recorded visits or scans on the event date');
             return $this->attendees;
         }
         if (str_contains($query, 'membership_member_event_tickets')) {
@@ -119,7 +121,7 @@ expect(str_contains($html, 'data-dialog="mmgr-attendees-5"') && str_contains($ht
 expect(str_contains($html, 'Alice &lt;Smith&gt; (&lt;alias&gt;) — Female<br>Bob Smith — Male<br><strong>VIP</strong></td><td>Paid</td><td>Checked in'), 'Couple names, alias, sexes, VIP, paid and check-in status are displayed and escaped');
 expect(str_contains($html, 'Comp Person — Not specified</td><td>COMP&#039;D</td><td>Not checked in') && str_contains($html, 'Automatic VIP — Not specified<br><strong>VIP</strong></td><td>COMP&#039;D'), 'Manual and automatic VIP comps are displayed');
 expect(str_contains($html, 'RSVP Person — Non-binary</td><td>RSVP only — no ticket</td><td>Not checked in'), 'An RSVP without a ticket is not shown as paid and displays its check-in status');
-expect(str_contains($html, '<th>Check-in (event date)</th>') && str_contains($html, 'recorded visit on the event date; check-ins are not linked to a specific event'), 'Dialog explains how check-in status is determined');
+expect(str_contains($html, '<th>Check-in (event date)</th>') && str_contains($html, 'recorded visit or accepted QR scan on the event date in the website time zone'), 'Dialog explains how check-in status is determined');
 expect(str_contains($html, 'Legacy Person — Not specified</td><td>Ticket — payment status unknown'), 'Legacy ticket status is not guessed');
 expect(str_contains($html, 'No attendees yet.'), 'Empty events have an empty-state message');
 

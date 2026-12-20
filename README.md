@@ -114,6 +114,15 @@ save is refused rather than granting access without a durable audit record.
 This ledger records the Add / Edit Member workflow; other pre-existing payment
 collection handlers retain their existing logging behavior.
 
+## Event check-in status
+
+The event attendee list marks a member checked in when an accepted QR scan or
+recorded visit falls on the event date in the WordPress site time zone. Scanning
+does not record a payment or replace the existing payment-confirmation step.
+Check-ins are not linked to individual events, so the same day's scan applies
+to every event that day. Earlier scans without a recorded visit cannot be
+recovered because they were not previously saved.
+
 ## Couples account upgrades
 
 Single, male, and female members can use **Upgrade to a Couples Account** on
