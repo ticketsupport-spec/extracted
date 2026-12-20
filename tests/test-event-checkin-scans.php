@@ -235,6 +235,41 @@ expect(str_contains($first_event[0], 'Bob — Not specified</td><td>RSVP only �
     'An RSVP-only member is not shown as having a ticket');
 expect(str_contains($first_event[0], 'Judy — Not specified</td><td>Ticket — payment status unknown</td><td>Not used'),
     'A member QR scan that was not admitted as an event ticket does not count as ticket use');
+
+$wpdb->db->exec("INSERT INTO wp_membership_events VALUES
+    (4, 'Old event', '2020-05-04', 0, 0, 0),
+    (5, 'Old same-day event', '2020-05-04', 0, 0, 0),
+    (6, 'Old next-day event', '2020-05-05', 0, 0, 0)");
+$wpdb->db->exec("INSERT INTO wp_membership_member_event_tickets VALUES
+    (8,4,6,0,'2020-05-01 10:00:00'), (9,5,6,0,'2020-05-01 10:00:00'),
+    (10,6,6,0,'2020-05-01 10:00:00'), (11,4,7,0,'2020-05-01 10:00:00'),
+    (12,4,8,0,'2020-05-01 10:00:00')");
+$wpdb->db->exec("INSERT INTO wp_membership_event_rsvps VALUES (4,9)");
+$wpdb->db->exec("INSERT INTO wp_membership_visits VALUES
+    (6,'2020-05-04 23:59:59'), (8,'2020-05-05 00:00:00'), (9,'2020-05-04 00:00:00')");
+$wpdb->db->exec("INSERT INTO wp_membership_checkin_scans VALUES (7,'2020-05-04','2020-05-04 12:00:00')");
+$historical_html = event_html();
+preg_match('/<dialog id="mmgr-attendees-4".*?<\/dialog>/s', $historical_html, $old_event);
+preg_match('/<dialog id="mmgr-attendees-5".*?<\/dialog>/s', $historical_html, $old_same_day);
+preg_match('/<dialog id="mmgr-attendees-6".*?<\/dialog>/s', $historical_html, $old_next_day);
+expect(str_contains($old_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>Not used</td><td>Checked in'),
+    'A historical visit appears without claiming an event ticket was used');
+expect(str_contains($old_event[0], 'Grace — Not specified</td><td>Ticket — payment status unknown</td><td>Not used</td><td>Checked in'),
+    'A historical membership scan appears separately from ticket use');
+expect(str_contains($old_event[0], 'Ivan — Not specified</td><td>RSVP only — no ticket</td><td>No ticket</td><td>Checked in'),
+    'A historical visit is visible for an RSVP without a ticket');
+expect(str_contains($old_event[0], 'Heidi — Not specified</td><td>Ticket — payment status unknown</td><td>Not used</td><td>No record'),
+    'A visit at midnight on the following day does not count for the event');
+expect(str_contains($old_same_day[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>Not used</td><td>Checked in') &&
+    str_contains($old_next_day[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>Not used</td><td>No record'),
+    'Membership visits are matched by date and may appear for multiple same-day events');
+expect((int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins WHERE ticket_id IN (8,9,10,11,12)') === 0,
+    'Viewing historical check-ins does not create event-specific ticket admissions');
+$wpdb->fail_create = true;
+$wpdb->db->exec('DROP TABLE wp_membership_checkin_scans');
+expect(str_contains(event_html(), 'Unable to load attendees.'), 'The roster reports membership scan storage failures');
+$wpdb->fail_create = false;
+expect(mmgr_ensure_checkin_scans_table(), 'Membership scan storage can be restored');
 $wpdb->fail_create = true;
 $wpdb->db->exec('DROP TABLE wp_membership_event_ticket_checkins');
 expect(str_contains(event_html(), 'Unable to load attendees.'), 'The roster reports scan storage failures');

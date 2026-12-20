@@ -116,12 +116,14 @@ collection handlers retain their existing logging behavior.
 
 ## Event check-in status
 
-The event attendee list marks a member checked in when an accepted QR scan or
-recorded visit falls on the event date in the WordPress site time zone. Scanning
-does not record a payment or replace the existing payment-confirmation step.
-Check-ins are not linked to individual events, so the same day's scan applies
-to every event that day. Earlier scans without a recorded visit cannot be
-recovered because they were not previously saved.
+The attendee list separately shows event-specific ticket use and same-day
+membership check-ins. Ticket use is recorded when staff admit a ticket for a
+selected event. Same-day check-ins include accepted membership scans and
+recorded visits on the event date in the WordPress site time zone, including
+older records. These are not linked to individual events and may appear for
+multiple events on the same day; they do not prove that a ticket was used.
+Earlier scans without a recorded visit cannot be recovered if they were not
+saved. Scanning does not record a payment or replace payment confirmation.
 
 ## Couples account upgrades
 
