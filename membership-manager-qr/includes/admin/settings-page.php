@@ -158,10 +158,12 @@ function mmgr_settings_admin() {
             echo '<div class="notice notice-error"><p>Website time zone was not saved. Select a valid time zone and try again.</p></div>';
         } else {
             update_option('timezone_string', $timezone);
-            if (get_option('timezone_string') === $timezone) {
-                echo '<div class="notice notice-success"><p>Website time zone saved successfully.</p></div>';
-            } else {
+            if (get_option('timezone_string') !== $timezone) {
                 echo '<div class="notice notice-error"><p>Website time zone could not be saved. Please try again.</p></div>';
+            } elseif (!mmgr_set_database_timezone()) {
+                echo '<div class="notice notice-error"><p>Website time zone was saved, but the database time zone could not be applied for this request. Please reload and try again.</p></div>';
+            } else {
+                echo '<div class="notice notice-success"><p>Website time zone saved successfully.</p></div>';
             }
         }
     }

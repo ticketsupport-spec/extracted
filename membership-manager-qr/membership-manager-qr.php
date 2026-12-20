@@ -16,6 +16,7 @@ define('MMGR_VERSION', get_file_data(__FILE__, ['Version' => 'Version'])['Versio
 
 // Load core files immediately
 require_once MMGR_PLUGIN_DIR . 'includes/portal-cache.php';
+require_once MMGR_PLUGIN_DIR . 'includes/timezone.php';
 require_once MMGR_PLUGIN_DIR . 'includes/database.php';
 require_once MMGR_PLUGIN_DIR . 'includes/qr-generator.php';
 require_once MMGR_PLUGIN_DIR . 'includes/member-portal-functions.php';
