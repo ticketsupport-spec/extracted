@@ -435,7 +435,8 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                           AND a.created_at >= t.created_at
                         ORDER BY a.id DESC LIMIT 1)"
                     : 'NULL';
-                $attendee_rows = $wpdb->get_results(
+                $scans_ready = mmgr_ensure_checkin_scans_table();
+                $attendee_rows = $scans_ready ? $wpdb->get_results(
                     "SELECT p.event_id, p.member_id, m.name, m.first_name, m.last_name,
                             m.partner_name, m.partner_first_name, m.partner_last_name,
                             m.sex, m.partner_sex, m.level, m.vip, t.id AS ticket_id, t.vip_grant,
@@ -445,6 +446,9 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                                 WHERE v.member_id = p.member_id
                                   AND v.visit_time >= e.event_date
                                   AND v.visit_time < DATE_ADD(e.event_date, INTERVAL 1 DAY)
+                            ) OR EXISTS (
+                                SELECT 1 FROM {$wpdb->prefix}membership_checkin_scans s
+                                WHERE s.member_id = p.member_id AND s.scan_date = e.event_date
                             ) AS checked_in,
                             (SELECT v.field_value FROM {$wpdb->prefix}membership_bio_field_values v
                              INNER JOIN {$wpdb->prefix}membership_bio_fields f ON f.id = v.field_id
@@ -463,7 +467,7 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                        ON t.event_id = p.event_id AND t.member_id = p.member_id
                      ORDER BY m.last_name, m.first_name, p.member_id",
                     ARRAY_A
-                );
+                ) : null;
                 if ($ledger_check_failed || !empty($wpdb->last_error)) {
                     $attendee_rows = null;
                 }
@@ -509,7 +513,7 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                     $event_id = (int) $event['id'];
                     echo '<dialog id="mmgr-attendees-' . $event_id . '" aria-labelledby="mmgr-attendees-title-' . $event_id . '" style="width:min(700px,90vw);max-height:80vh;overflow:auto;padding:20px;border:1px solid #888;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.3);">';
                     echo '<h2 id="mmgr-attendees-title-' . $event_id . '">Attendees: ' . esc_html($event['event_name']) . '</h2>';
-                    echo '<p>Includes ticket holders and members who marked themselves as going. RSVP-only members are not included in the ticket totals. Check-in status reflects a recorded visit on the event date; check-ins are not linked to a specific event.</p>';
+                    echo '<p>Includes ticket holders and members who marked themselves as going. RSVP-only members are not included in the ticket totals. Check-in status reflects a recorded visit or accepted QR scan on the event date in the website time zone; check-ins are not linked to a specific event. Scans without a recorded visit were not saved before this update.</p>';
                     if ($attendee_rows === null) {
                         echo '<p>Unable to load attendees. Please try again or check database access.</p>';
                     } elseif (empty($attendees_by_event[$event_id])) {

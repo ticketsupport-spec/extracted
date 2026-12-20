@@ -1,6 +1,26 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
+function mmgr_ensure_checkin_scans_table() {
+    global $wpdb;
+
+    $table = $wpdb->prefix . 'membership_checkin_scans';
+    $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+    if ($exists === $table) {
+        return true;
+    }
+    if (!empty($wpdb->last_error)) {
+        return false;
+    }
+    $charset_collate = $wpdb->get_charset_collate();
+    return $wpdb->query("CREATE TABLE IF NOT EXISTS `$table` (
+        member_id INT NOT NULL,
+        scan_date DATE NOT NULL,
+        scan_time DATETIME NOT NULL,
+        PRIMARY KEY (member_id, scan_date)
+    ) ENGINE=InnoDB $charset_collate") !== false;
+}
+
 function mmgr_create_tables() {
     global $wpdb;
     

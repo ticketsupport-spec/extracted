@@ -100,6 +100,7 @@ class NotesDatabase {
     }
     public function query($query) {
         if (in_array($query, array('START TRANSACTION', 'COMMIT', 'ROLLBACK'), true) ||
+            str_contains($query, 'membership_checkin_scans') ||
             str_contains($query, 'CREATE TABLE IF NOT EXISTS `' . $this->prefix . 'membership_account_transactions`')) {
             return 1;
         }

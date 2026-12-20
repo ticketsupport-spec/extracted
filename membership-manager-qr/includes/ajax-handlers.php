@@ -207,10 +207,24 @@ function mmgr_handle_checkin() {
         ));
         return;
     }
+
+    $scan_time = current_time('mysql');
+    if (!mmgr_ensure_checkin_scans_table() || $wpdb->query($wpdb->prepare(
+        "INSERT INTO {$wpdb->prefix}membership_checkin_scans (member_id, scan_date, scan_time)
+         VALUES (%d, %s, %s) ON DUPLICATE KEY UPDATE scan_time = VALUES(scan_time)",
+        $member['id'],
+        substr($scan_time, 0, 10),
+        $scan_time
+    )) === false) {
+        error_log('[MMGR Check-In] Could not record scan: ' . $wpdb->last_error);
+        wp_send_json_error(array('message' => 'Unable to record the check-in scan. Please try again.'));
+        return;
+    }
     
     // Check if already checked in today
-    $today_start = date('Y-m-d 00:00:00');
-    $today_end = date('Y-m-d 23:59:59');
+    $today = substr($scan_time, 0, 10);
+    $today_start = $today . ' 00:00:00';
+    $today_end = $today . ' 23:59:59';
     
     $existing_visit = $wpdb->get_var($wpdb->prepare(
         "SELECT COUNT(*) FROM $visits_tbl WHERE member_id = %d AND visit_time BETWEEN %s AND %s",
@@ -229,7 +243,6 @@ function mmgr_handle_checkin() {
     }
     
     // Check expiration
-    $today = date('Y-m-d');
     $is_expired = !empty($member['expire_date']) && $member['expire_date'] < $today;
     
     // Get daily fee
