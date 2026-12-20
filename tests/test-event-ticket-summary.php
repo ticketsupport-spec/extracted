@@ -121,7 +121,7 @@ expect(str_contains($html, 'data-dialog="mmgr-attendees-5"') && str_contains($ht
 expect(str_contains($html, 'Alice &lt;Smith&gt; (&lt;alias&gt;) — Female<br>Bob Smith — Male<br><strong>VIP</strong></td><td>Paid</td><td>Checked in'), 'Couple names, alias, sexes, VIP, paid and check-in status are displayed and escaped');
 expect(str_contains($html, 'Comp Person — Not specified</td><td>COMP&#039;D</td><td>Not checked in') && str_contains($html, 'Automatic VIP — Not specified<br><strong>VIP</strong></td><td>COMP&#039;D'), 'Manual and automatic VIP comps are displayed');
 expect(str_contains($html, 'RSVP Person — Non-binary</td><td>RSVP only — no ticket</td><td>Not checked in'), 'An RSVP without a ticket is not shown as paid and displays its check-in status');
-expect(str_contains($html, '<th>Check-in (event date)</th>') && str_contains($html, 'recorded visit or accepted QR scan on the event date in the website time zone'), 'Dialog explains how check-in status is determined');
+expect(str_contains($html, '<th>Check-in</th>') && str_contains($html, 'check-ins on the following day also count as presumed ticket use'), 'Dialog explains how check-in status is determined');
 expect(str_contains($html, 'Legacy Person — Not specified</td><td>Ticket — payment status unknown'), 'Legacy ticket status is not guessed');
 expect(str_contains($html, 'No attendees yet.'), 'Empty events have an empty-state message');
 

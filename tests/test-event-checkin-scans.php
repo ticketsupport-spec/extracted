@@ -108,6 +108,7 @@ class ScanDatabase {
     public function get_results($sql, $format = null) {
         $this->last_error = '';
         $sql = str_replace('DATE_ADD(e.event_date, INTERVAL 1 DAY)', "DATE(e.event_date, '+1 day')", $sql);
+        $sql = str_replace('DATE_ADD(e.event_date, INTERVAL 2 DAY)', "DATE(e.event_date, '+2 day')", $sql);
         return $this->db->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     }
 }
@@ -149,6 +150,22 @@ $wpdb->fail_insert = true;
 expect(!scan('eve')->success, 'A failed scan write is reported instead of succeeding');
 $wpdb->fail_insert = false;
 
+$wpdb->db->exec("INSERT INTO wp_memberships (id, member_code, name, first_name, level, vip, banned, paid) VALUES
+    (6, 'frank', 'Frank', 'Frank', 'Single', 0, 0, 1),
+    (7, 'grace', 'Grace', 'Grace', 'Single', 0, 0, 1),
+    (8, 'heidi', 'Heidi', 'Heidi', 'Single', 0, 0, 1),
+    (9, 'ivan', 'Ivan', 'Ivan', 'Single', 0, 0, 1),
+    (10, 'judy', 'Judy', 'Judy', 'Single', 0, 0, 1)");
+$wpdb->db->exec("INSERT INTO wp_membership_member_event_tickets VALUES
+    (1,1,6,0,'2026-03-01 10:00:00'), (2,1,7,0,'2026-03-01 10:00:00'),
+    (3,1,8,0,'2026-03-01 10:00:00'), (4,1,9,0,'2026-03-01 10:00:00'),
+    (5,1,10,0,'2026-03-01 10:00:00')");
+$wpdb->db->exec("INSERT INTO wp_membership_visits VALUES
+    (6,'2026-03-09 00:00:00'), (7,'2026-03-09 23:59:59'),
+    (8,'2026-03-10 00:00:00'), (9,'2026-03-07 23:59:59')");
+$wpdb->db->exec("INSERT INTO wp_membership_checkin_scans (member_id, scan_date, scan_time)
+    VALUES (10,'2026-03-09','2026-03-09 01:00:00')");
+
 $html = event_html();
 preg_match('/<dialog id="mmgr-attendees-1".*?<\/dialog>/s', $html, $first_event);
 preg_match('/<dialog id="mmgr-attendees-2".*?<\/dialog>/s', $html, $next_event);
@@ -156,6 +173,11 @@ expect(str_contains($first_event[0], 'Alice — Not specified</td><td>RSVP only 
 expect(str_contains($first_event[0], 'Bob — Not specified</td><td>RSVP only — no ticket</td><td>Checked in'), 'The event roster still recognizes historical visits');
 expect(str_contains($first_event[0], 'Carol — Not specified</td><td>RSVP only — no ticket</td><td>Not checked in'), 'A visit at midnight on the following day does not match');
 expect(str_contains($next_event[0], 'Alice — Not specified</td><td>RSVP only — no ticket</td><td>Not checked in'), 'A scan does not match an event on another local date');
+expect(str_contains($first_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>Checked in'), 'A ticket holder visit at midnight the next day counts');
+expect(str_contains($first_event[0], 'Grace — Not specified</td><td>Ticket — payment status unknown</td><td>Checked in'), 'A ticket holder visit at the end of the following day counts');
+expect(str_contains($first_event[0], 'Heidi — Not specified</td><td>Ticket — payment status unknown</td><td>Not checked in'), 'A visit after the following day does not count');
+expect(str_contains($first_event[0], 'Ivan — Not specified</td><td>Ticket — payment status unknown</td><td>Not checked in'), 'A visit before the event date does not count');
+expect(str_contains($first_event[0], 'Judy — Not specified</td><td>Ticket — payment status unknown</td><td>Checked in'), 'A ticket holder scan on the following day counts');
 $wpdb->fail_create = true;
 expect(str_contains(event_html(), 'Unable to load attendees.'), 'The roster reports scan storage failures');
 echo "\nResults: $passed passed, 0 failed\n";

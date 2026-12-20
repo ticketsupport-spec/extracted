@@ -445,10 +445,13 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                                 SELECT 1 FROM {$wpdb->prefix}membership_visits v
                                 WHERE v.member_id = p.member_id
                                   AND v.visit_time >= e.event_date
-                                  AND v.visit_time < DATE_ADD(e.event_date, INTERVAL 1 DAY)
+                                  AND (v.visit_time < DATE_ADD(e.event_date, INTERVAL 1 DAY)
+                                       OR (t.id IS NOT NULL AND v.visit_time < DATE_ADD(e.event_date, INTERVAL 2 DAY)))
                             ) OR EXISTS (
                                 SELECT 1 FROM {$wpdb->prefix}membership_checkin_scans s
-                                WHERE s.member_id = p.member_id AND s.scan_date = e.event_date
+                                WHERE s.member_id = p.member_id
+                                  AND (s.scan_date = e.event_date
+                                       OR (t.id IS NOT NULL AND s.scan_date = DATE_ADD(e.event_date, INTERVAL 1 DAY)))
                             ) AS checked_in,
                             (SELECT v.field_value FROM {$wpdb->prefix}membership_bio_field_values v
                              INNER JOIN {$wpdb->prefix}membership_bio_fields f ON f.id = v.field_id
@@ -513,13 +516,13 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                     $event_id = (int) $event['id'];
                     echo '<dialog id="mmgr-attendees-' . $event_id . '" aria-labelledby="mmgr-attendees-title-' . $event_id . '" style="width:min(700px,90vw);max-height:80vh;overflow:auto;padding:20px;border:1px solid #888;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.3);">';
                     echo '<h2 id="mmgr-attendees-title-' . $event_id . '">Attendees: ' . esc_html($event['event_name']) . '</h2>';
-                    echo '<p>Includes ticket holders and members who marked themselves as going. RSVP-only members are not included in the ticket totals. Check-in status reflects a recorded visit or accepted QR scan on the event date in the website time zone; check-ins are not linked to a specific event. Scans without a recorded visit were not saved before this update.</p>';
+                    echo '<p>Includes ticket holders and members who marked themselves as going. RSVP-only members are not included in the ticket totals. Check-in status reflects a recorded visit or accepted QR scan on the event date in the website time zone. For ticket holders, check-ins on the following day also count as presumed ticket use. Check-ins are not linked to a specific event, so the same check-in can match multiple events. Scans without a recorded visit were not saved before this update.</p>';
                     if ($attendee_rows === null) {
                         echo '<p>Unable to load attendees. Please try again or check database access.</p>';
                     } elseif (empty($attendees_by_event[$event_id])) {
                         echo '<p>No attendees yet.</p>';
                     } else {
-                        echo '<table class="widefat striped"><thead><tr><th>Attendee</th><th>Ticket</th><th>Check-in (event date)</th></tr></thead><tbody>';
+                        echo '<table class="widefat striped"><thead><tr><th>Attendee</th><th>Ticket</th><th>Check-in</th></tr></thead><tbody>';
                         foreach ($attendees_by_event[$event_id] as $attendee) {
                             $name = trim(($attendee['first_name'] ?? '') . ' ' . ($attendee['last_name'] ?? ''));
                             $name = $name !== '' ? $name : ($attendee['name'] ?: 'Member #' . (int) $attendee['member_id']);
