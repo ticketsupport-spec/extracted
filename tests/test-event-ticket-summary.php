@@ -24,6 +24,7 @@ function wp_editor($content, $id, $settings) {}
 function checked($value, $expected) {}
 function wp_timezone_string() { return 'UTC'; }
 function mmgr_ensure_event_ticket_checkins_table() { return true; }
+function mmgr_ensure_checkin_scans_table() { return true; }
 
 class SummaryDatabase {
     public $prefix = 'wp_';
