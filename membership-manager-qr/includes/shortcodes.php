@@ -325,17 +325,47 @@ if (!empty($coc_content)): ?>
 
 // Check-in Shortcode
 add_shortcode('membership_checkin', function($atts){
+    global $wpdb;
+
     ob_start();
     
     $default_mode = get_option('mmgr_checkin_default_mode', 'hw');
     $checkin_people_count = mmgr_get_recent_checkin_people_count();
     $checkin_people_count_text = is_wp_error($checkin_people_count) ? '—' : (string) $checkin_people_count;
+    $can_scan_event_tickets = current_user_can('manage_options');
+    $event_checkin_events = array();
+    $event_checkin_load_failed = false;
+    if ($can_scan_event_tickets) {
+        $today = substr(current_time('mysql'), 0, 10);
+        $event_checkin_events = $wpdb->get_results($wpdb->prepare(
+            "SELECT id, event_name FROM {$wpdb->prefix}membership_events
+             WHERE event_date = %s AND active = 1 ORDER BY sort_order, event_name",
+            $today
+        ), ARRAY_A);
+        $event_checkin_load_failed = !empty($wpdb->last_error);
+    }
     
     $btn_base_style   = 'flex:1 !important;padding:10px 16px !important;border:2px solid #0073aa !important;border-radius:6px !important;background:#fff !important;color:#0073aa !important;font-size:14px !important;font-weight:600 !important;cursor:pointer !important;';
     $btn_active_style = 'flex:1 !important;padding:10px 16px !important;border:2px solid #0073aa !important;border-radius:6px !important;background:#0073aa !important;color:#fff !important;font-size:14px !important;font-weight:600 !important;cursor:pointer !important;';
     ?>
     <div class="mmgr-checkin-container" style="max-width:700px !important;margin:0 auto !important;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif !important;">
         <h2 id="mmgr-checkin-people-count" style="font-size:1.5rem !important;font-weight:700 !important;color:#9b51e0 !important;margin-bottom:20px !important;text-align:center !important;">NUMBER OF PEOPLE CHECKED IN: <?php echo esc_html($checkin_people_count_text); ?></h2>
+
+        <?php if ($can_scan_event_tickets): ?>
+            <div style="margin-bottom:20px !important;">
+                <label for="mmgr-event-ticket-event" style="display:block !important;font-weight:700 !important;margin-bottom:6px !important;">Check-in type</label>
+                <select id="mmgr-event-ticket-event" style="width:100% !important;padding:10px !important;border:2px solid #0073aa !important;border-radius:6px !important;">
+                    <option value="">Membership check-in</option>
+                    <?php foreach ((array) $event_checkin_events as $event): ?>
+                        <option value="<?php echo (int) $event['id']; ?>">Event ticket — <?php echo esc_html($event['event_name']); ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <p style="color:#666 !important;margin:8px 0 0 !important;font-size:13px !important;">For event ticket use, select today’s event. Only an unused ticket for that event is admitted and recorded.</p>
+                <?php if ($event_checkin_load_failed): ?>
+                    <p role="alert" style="color:#b32d2e !important;">Unable to load today’s event ticket options.</p>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
         
         <div class="mmgr-mode-switch" style="display:flex !important;gap:10px !important;margin-bottom:20px !important;flex-wrap:wrap !important;">
             <button onclick="switchMode('hw')" id="btn-hw" class="<?php echo $default_mode === 'hw' ? 'active' : ''; ?>" style="<?php echo $default_mode === 'hw' ? esc_attr($btn_active_style) : esc_attr($btn_base_style); ?>">📱 Hardware Scanner</button>
@@ -378,6 +408,7 @@ add_shortcode('membership_checkin', function($atts){
     const mmgrBtnActive = '<?php echo esc_js($btn_active_style); ?>';
     const mmgrAjaxUrl   = '<?php echo admin_url('admin-ajax.php'); ?>';
     const mmgrNoteNonce = '<?php echo esc_js(wp_create_nonce('mmgr_checkin_note')); ?>';
+    const mmgrEventTicketNonce = '<?php echo $can_scan_event_tickets ? esc_js(wp_create_nonce('mmgr_event_ticket_checkin')) : ''; ?>';
     let mmgrCheckinPending = false;
 
     function mmgrRefreshCheckinPeopleCount() {
@@ -525,7 +556,7 @@ add_shortcode('membership_checkin', function($atts){
     // Hardware Scanner - Enter key support
     document.getElementById('hw-input').addEventListener('keypress', function(e) {
         if (e.key === 'Enter') {
-            processCheckin(this.value);
+            processCheckin(this.value, 'qr');
             this.value = '';
         }
     });
@@ -533,7 +564,7 @@ add_shortcode('membership_checkin', function($atts){
     // Manual Entry - Enter key support
     document.getElementById('manual-input').addEventListener('keypress', function(e) {
         if (e.key === 'Enter') {
-            processCheckin(this.value);
+            processCheckin(this.value, 'manual');
             this.value = '';
         }
     });
@@ -541,7 +572,7 @@ add_shortcode('membership_checkin', function($atts){
     function manualCheckin() {
         const code = document.getElementById('manual-input').value;
         if (code) {
-            processCheckin(code);
+            processCheckin(code, 'manual');
             document.getElementById('manual-input').value = '';
         }
     }
@@ -552,18 +583,25 @@ add_shortcode('membership_checkin', function($atts){
             { facingMode: "environment" },
             { fps: 10, qrbox: 250 },
             (decodedText) => {
-                processCheckin(decodedText);
+                processCheckin(decodedText, 'qr');
                 html5QrCode.stop();
             }
         );
     }
     
-    function processCheckin(code) {
+    function processCheckin(code, scanMethod) {
         if (mmgrCheckinPending || document.getElementById('mmgr-admin-notes-dialog').open) return;
         mmgrCheckinPending = true;
         const formData = new FormData();
-        formData.append('action', 'mmgr_checkin');
+        const eventSelector = document.getElementById('mmgr-event-ticket-event');
+        const eventId = eventSelector ? eventSelector.value : '';
+        formData.append('action', eventId ? 'mmgr_event_ticket_checkin' : 'mmgr_checkin');
         formData.append('code', code);
+        if (eventId) {
+            formData.append('event_id', eventId);
+            formData.append('scan_method', scanMethod);
+            formData.append('nonce', mmgrEventTicketNonce);
+        }
         
         fetch(mmgrAjaxUrl, {
             method: 'POST',
@@ -572,6 +610,18 @@ add_shortcode('membership_checkin', function($atts){
         .then(r => r.json())
         .then(data => {
             const result = document.getElementById('checkin-result');
+            if (eventId) {
+                const message = document.createElement('p');
+                message.setAttribute('role', 'status');
+                message.style.cssText = 'padding:12px 15px;border-radius:6px;font-weight:600;background:' + (data.success ? '#d4edda;color:#155724' : '#f8d7da;color:#721c24');
+                message.textContent = data.success
+                    ? data.data.member_name + ' — ' + data.data.event_name + (scanMethod === 'manual'
+                        ? ': ticket admitted by manual entry.'
+                        : ': ticket admitted and QR scan recorded.')
+                    : (data.data && data.data.message ? data.data.message : 'Ticket was not admitted.');
+                result.replaceChildren(message);
+                return;
+            }
 
             const adminNotes = data.data && data.data.member
                 ? data.data.member.admin_notes
