@@ -425,6 +425,47 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                 echo '<p style="color:#666;">No events created yet.</p>';
             else:
                 $ticket_summaries = mmgr_get_event_ticket_sales_summaries();
+                $ledger_table = $wpdb->prefix . 'membership_account_transactions';
+                $has_ledger = $wpdb->get_var("SHOW TABLES LIKE '$ledger_table'") === $ledger_table;
+                $ledger_check_failed = !empty($wpdb->last_error);
+                $ticket_activity = $has_ledger
+                    ? "(SELECT a.activity FROM $ledger_table a
+                        WHERE a.member_id = p.member_id AND a.event_id = p.event_id
+                          AND a.activity IN ('ticket_sale', 'ticket_comp', 'ticket_removed')
+                          AND a.created_at >= t.created_at
+                        ORDER BY a.id DESC LIMIT 1)"
+                    : 'NULL';
+                $attendee_rows = $wpdb->get_results(
+                    "SELECT p.event_id, p.member_id, m.name, m.first_name, m.last_name,
+                            m.partner_name, m.partner_first_name, m.partner_last_name,
+                            m.sex, m.partner_sex, m.level, m.vip, t.id AS ticket_id, t.vip_grant,
+                            $ticket_activity AS ticket_activity,
+                            (SELECT v.field_value FROM {$wpdb->prefix}membership_bio_field_values v
+                             INNER JOIN {$wpdb->prefix}membership_bio_fields f ON f.id = v.field_id
+                             WHERE v.member_id = p.member_id AND f.active = 1
+                               AND LOWER(TRIM(f.field_name)) = 'fetlife name'
+                               AND TRIM(v.field_value) <> ''
+                             ORDER BY f.sort_order, f.id LIMIT 1) AS fetlife_name
+                     FROM (
+                         SELECT event_id, member_id FROM {$wpdb->prefix}membership_event_rsvps
+                         UNION
+                         SELECT event_id, member_id FROM {$wpdb->prefix}membership_member_event_tickets
+                     ) p
+                     LEFT JOIN {$wpdb->prefix}memberships m ON m.id = p.member_id
+                     LEFT JOIN {$wpdb->prefix}membership_member_event_tickets t
+                       ON t.event_id = p.event_id AND t.member_id = p.member_id
+                     ORDER BY m.last_name, m.first_name, p.member_id",
+                    ARRAY_A
+                );
+                if ($ledger_check_failed || !empty($wpdb->last_error)) {
+                    $attendee_rows = null;
+                }
+                $attendees_by_event = array();
+                if ($attendee_rows !== null) {
+                    foreach ($attendee_rows as $attendee) {
+                        $attendees_by_event[(int) $attendee['event_id']][] = $attendee;
+                    }
+                }
                 echo '<table class="widefat" style="margin-top:10px;">';
                 echo '<thead><tr><th>Event Name</th><th>Date</th><th>Status</th><th>Tickets Sold</th><th>Actions</th></tr></thead><tbody>';
                 
@@ -435,7 +476,9 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                     }
                     $is_past = strtotime($event['event_date']) < strtotime('today') ? ' (Past)' : '';
                     echo '<tr>';
-                    echo '<td><strong>' . esc_html($event['event_name']) . '</strong>' . $is_past . '</td>';
+                    $event_id = (int) $event['id'];
+                    echo '<td><strong>' . esc_html($event['event_name']) . '</strong>' . $is_past;
+                    echo '<br><button type="button" class="button button-small mmgr-show-attendees" data-dialog="mmgr-attendees-' . $event_id . '">View attendees</button></td>';
                     echo '<td>' . esc_html(date('M d, Y', strtotime($event['event_date']))) . '</td>';
                     echo '<td>' . $status . '</td>';
                     $summary = $ticket_summaries[(int) $event['id']] ?? array('total' => 0, 'single_men' => 0, 'single_ladies' => 0, 'couples' => 0, 'other' => 0);
@@ -455,6 +498,59 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                 endforeach;
                 
                 echo '</tbody></table>';
+                foreach ($events as $event):
+                    $event_id = (int) $event['id'];
+                    echo '<dialog id="mmgr-attendees-' . $event_id . '" aria-labelledby="mmgr-attendees-title-' . $event_id . '" style="width:min(700px,90vw);max-height:80vh;overflow:auto;padding:20px;border:1px solid #888;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.3);">';
+                    echo '<h2 id="mmgr-attendees-title-' . $event_id . '">Attendees: ' . esc_html($event['event_name']) . '</h2>';
+                    echo '<p>Includes ticket holders and members who marked themselves as going. RSVP-only members are not included in the ticket totals.</p>';
+                    if ($attendee_rows === null) {
+                        echo '<p>Unable to load attendees. Please try again or check database access.</p>';
+                    } elseif (empty($attendees_by_event[$event_id])) {
+                        echo '<p>No attendees yet.</p>';
+                    } else {
+                        echo '<table class="widefat striped"><thead><tr><th>Attendee</th><th>Ticket</th></tr></thead><tbody>';
+                        foreach ($attendees_by_event[$event_id] as $attendee) {
+                            $name = trim(($attendee['first_name'] ?? '') . ' ' . ($attendee['last_name'] ?? ''));
+                            $name = $name !== '' ? $name : ($attendee['name'] ?: 'Member #' . (int) $attendee['member_id']);
+                            $partner = trim(($attendee['partner_first_name'] ?? '') . ' ' . ($attendee['partner_last_name'] ?? ''));
+                            $partner = $partner !== '' ? $partner : ($attendee['partner_name'] ?? '');
+                            $sex = trim((string) ($attendee['sex'] ?? '')) ?: 'Not specified';
+                            $partner_sex = trim((string) ($attendee['partner_sex'] ?? '')) ?: 'Not specified';
+                            echo '<tr><td>' . esc_html($name);
+                            if (trim((string) ($attendee['fetlife_name'] ?? '')) !== '') {
+                                echo ' (' . esc_html($attendee['fetlife_name']) . ')';
+                            }
+                            echo ' — ' . esc_html($sex);
+                            if (mmgr_ticket_member_category($attendee) === 'couples') {
+                                echo '<br>' . esc_html($partner !== '' ? $partner : 'Partner name not specified') . ' — ' . esc_html($partner_sex);
+                            }
+                            if (!empty($attendee['vip'])) {
+                                echo '<br><strong>VIP</strong>';
+                            }
+                            if (empty($attendee['ticket_id'])) {
+                                $ticket_status = 'RSVP only — no ticket';
+                            } elseif (!empty($attendee['vip_grant']) || $attendee['ticket_activity'] === 'ticket_comp') {
+                                $ticket_status = "COMP'D";
+                            } elseif ($attendee['ticket_activity'] === 'ticket_sale') {
+                                $ticket_status = 'Paid';
+                            } else {
+                                $ticket_status = 'Ticket — payment status unknown';
+                            }
+                            echo '</td><td>' . esc_html($ticket_status) . '</td></tr>';
+                        }
+                        echo '</tbody></table>';
+                    }
+                    echo '<form method="dialog" style="margin-top:15px;"><button type="submit" class="button">Close</button></form></dialog>';
+                endforeach;
+                ?>
+                <script>
+                document.querySelectorAll('.mmgr-show-attendees').forEach(function (button) {
+                    button.addEventListener('click', function () {
+                        document.getElementById(button.dataset.dialog).showModal();
+                    });
+                });
+                </script>
+                <?php
             endif;
             ?>
         </div>

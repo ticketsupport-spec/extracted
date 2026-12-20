@@ -28,9 +28,22 @@ class SummaryDatabase {
     public $prefix = 'wp_';
     public $groups = array();
     public $summary_queries = 0;
+    public $roster_queries = 0;
+    public $attendees = array();
     public $events = array();
-    public function get_var($query) { return 'wp_membership_events'; }
+    public $last_error = '';
+    public $roster_error = false;
+    public function get_var($query) {
+        return str_contains($query, 'membership_account_transactions') ? 'wp_membership_account_transactions' : 'wp_membership_events';
+    }
     public function get_results($query, $format = null) {
+        if (str_contains($query, 'AS ticket_activity')) {
+            $this->roster_queries++;
+            $this->last_error = $this->roster_error ? 'Database error' : '';
+            expect(str_contains($query, 'membership_event_rsvps') && str_contains($query, 'UNION'), 'Roster combines RSVPs and ticket holders without duplicates');
+            expect(str_contains($query, "a.activity IN ('ticket_sale', 'ticket_comp', 'ticket_removed')") && str_contains($query, 'a.created_at >= t.created_at'), 'Ticket status comes from current ticket activity');
+            return $this->attendees;
+        }
         if (str_contains($query, 'membership_member_event_tickets')) {
             $this->summary_queries++;
             expect(str_contains($query, 'COUNT(*) AS ticket_count'), 'Counts paid ticket records');
@@ -69,6 +82,24 @@ $wpdb->events = array(
     array('id' => 5, 'event_name' => 'Party <test>', 'event_date' => '2099-10-31', 'active' => 1, 'tickets_enabled' => 1),
     array('id' => 7, 'event_name' => 'No sales', 'event_date' => '2099-11-01', 'active' => 0, 'tickets_enabled' => 0),
 );
+$wpdb->attendees = array(
+    array('event_id' => 5, 'member_id' => 1, 'name' => '', 'first_name' => 'Alice', 'last_name' => '<Smith>',
+        'partner_name' => '', 'partner_first_name' => 'Bob', 'partner_last_name' => 'Smith', 'sex' => 'Female',
+        'partner_sex' => 'Male', 'level' => 'Couple', 'vip' => 1, 'ticket_id' => 10, 'vip_grant' => 0,
+        'ticket_activity' => 'ticket_sale', 'fetlife_name' => '<alias>'),
+    array('event_id' => 5, 'member_id' => 2, 'name' => 'Comp Person', 'first_name' => '', 'last_name' => '',
+        'partner_name' => '', 'partner_first_name' => '', 'partner_last_name' => '', 'sex' => '', 'partner_sex' => '',
+        'level' => 'Single', 'vip' => 0, 'ticket_id' => 11, 'vip_grant' => 0, 'ticket_activity' => 'ticket_comp', 'fetlife_name' => ''),
+    array('event_id' => 5, 'member_id' => 3, 'name' => 'RSVP Person', 'first_name' => '', 'last_name' => '',
+        'partner_name' => '', 'partner_first_name' => '', 'partner_last_name' => '', 'sex' => 'Non-binary', 'partner_sex' => '',
+        'level' => 'Single', 'vip' => 0, 'ticket_id' => null, 'vip_grant' => null, 'ticket_activity' => null, 'fetlife_name' => ''),
+    array('event_id' => 5, 'member_id' => 4, 'name' => 'Legacy Person', 'first_name' => '', 'last_name' => '',
+        'partner_name' => '', 'partner_first_name' => '', 'partner_last_name' => '', 'sex' => '', 'partner_sex' => '',
+        'level' => 'Single', 'vip' => 0, 'ticket_id' => 12, 'vip_grant' => 0, 'ticket_activity' => null, 'fetlife_name' => ''),
+    array('event_id' => 5, 'member_id' => 5, 'name' => 'Automatic VIP', 'first_name' => '', 'last_name' => '',
+        'partner_name' => '', 'partner_first_name' => '', 'partner_last_name' => '', 'sex' => '', 'partner_sex' => '',
+        'level' => 'Single', 'vip' => 1, 'ticket_id' => 13, 'vip_grant' => 1, 'ticket_activity' => null, 'fetlife_name' => ''),
+);
 $queries_before = $wpdb->summary_queries;
 ob_start();
 require __DIR__ . '/../membership-manager-qr/includes/admin/events-page.php';
@@ -82,5 +113,18 @@ expect(str_contains($html, 'Other / unspecified: 2'), 'Unclassified tickets rema
 expect(str_contains($html, 'Total: 0') && str_contains($html, 'Single men: 0') && str_contains($html, 'Single ladies: 0') && str_contains($html, 'Couples: 0'), 'Events without sales show zeros even when ticket sales are disabled');
 expect(str_contains($html, 'A total of 19 people are coming.'), 'Shows the total number of attendees with couples counted twice');
 expect(str_contains($html, 'Party &lt;test&gt;') && !str_contains($html, 'Party <test>'), 'Event names remain escaped');
+expect($wpdb->roster_queries === 1, 'Admin loads all attendee lists in one query');
+expect(str_contains($html, 'data-dialog="mmgr-attendees-5"') && str_contains($html, '<dialog id="mmgr-attendees-5"'), 'Event button opens its own attendee dialog');
+expect(str_contains($html, 'Alice &lt;Smith&gt; (&lt;alias&gt;) — Female<br>Bob Smith — Male<br><strong>VIP</strong></td><td>Paid'), 'Couple names, alias, sexes, VIP and paid status are displayed and escaped');
+expect(str_contains($html, 'Comp Person — Not specified</td><td>COMP&#039;D') && str_contains($html, 'Automatic VIP — Not specified<br><strong>VIP</strong></td><td>COMP&#039;D'), 'Manual and automatic VIP comps are displayed');
+expect(str_contains($html, 'RSVP Person — Non-binary</td><td>RSVP only — no ticket'), 'An RSVP without a ticket is not shown as paid');
+expect(str_contains($html, 'Legacy Person — Not specified</td><td>Ticket — payment status unknown'), 'Legacy ticket status is not guessed');
+expect(str_contains($html, 'No attendees yet.'), 'Empty events have an empty-state message');
+
+$wpdb->roster_error = true;
+ob_start();
+require __DIR__ . '/../membership-manager-qr/includes/admin/events-page.php';
+$error_html = ob_get_clean();
+expect(str_contains($error_html, 'Unable to load attendees.') && !str_contains($error_html, 'No attendees yet.'), 'Database failures are not presented as empty attendee lists');
 
 echo "\nResults: $passed passed, 0 failed\n";
