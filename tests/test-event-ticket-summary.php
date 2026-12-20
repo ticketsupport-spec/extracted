@@ -22,6 +22,7 @@ function wp_nonce_url($url, $action) { return $url; }
 function wp_nonce_field($action, $name) {}
 function wp_editor($content, $id, $settings) {}
 function checked($value, $expected) {}
+function wp_timezone_string() { return 'UTC'; }
 
 class SummaryDatabase {
     public $prefix = 'wp_';

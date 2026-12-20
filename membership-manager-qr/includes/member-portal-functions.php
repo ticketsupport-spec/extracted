@@ -358,7 +358,12 @@ function mmgr_create_portal_tables() {
         $ticket_cols = array(
             'tickets_enabled'        => "ADD COLUMN `tickets_enabled` TINYINT(1) NOT NULL DEFAULT 0",
             'ticket_limit'           => "ADD COLUMN `ticket_limit` INT UNSIGNED NOT NULL DEFAULT 0",
+            'ticket_limit_single_men' => "ADD COLUMN `ticket_limit_single_men` INT UNSIGNED NOT NULL DEFAULT 0",
+            'ticket_limit_single_ladies' => "ADD COLUMN `ticket_limit_single_ladies` INT UNSIGNED NOT NULL DEFAULT 0",
+            'ticket_limit_couples'   => "ADD COLUMN `ticket_limit_couples` INT UNSIGNED NOT NULL DEFAULT 0",
             'ticket_prices'          => "ADD COLUMN `ticket_prices` TEXT NULL DEFAULT NULL",
+            'ticket_price_increase_at' => "ADD COLUMN `ticket_price_increase_at` DATETIME NULL DEFAULT NULL",
+            'ticket_price_increase'  => "ADD COLUMN `ticket_price_increase` DECIMAL(10,2) NOT NULL DEFAULT 0",
             'ticket_pay_cash'        => "ADD COLUMN `ticket_pay_cash` TINYINT(1) NOT NULL DEFAULT 0",
             'ticket_pay_etransfer'   => "ADD COLUMN `ticket_pay_etransfer` TINYINT(1) NOT NULL DEFAULT 0",
             'ticket_etransfer_email' => "ADD COLUMN `ticket_etransfer_email` VARCHAR(255) NULL DEFAULT NULL",
@@ -460,6 +465,21 @@ function mmgr_member_has_paid_event_ticket($member_id, $event_id) {
 /**
  * Paid ticket sales by event, counting each couple as two admissions.
  */
+function mmgr_ticket_member_category($member) {
+    $level = strtolower(trim($member['level'] ?? ''));
+    $sex = strtolower(trim($member['sex'] ?? ''));
+    if (strpos($level, 'couple') !== false) {
+        return 'couples';
+    }
+    if ($sex === 'male' || ($sex === '' && in_array($level, array('male', 'single male'), true))) {
+        return 'single_men';
+    }
+    if ($sex === 'female' || ($sex === '' && in_array($level, array('female', 'single female'), true))) {
+        return 'single_ladies';
+    }
+    return 'other';
+}
+
 function mmgr_get_event_ticket_sales_summaries() {
     global $wpdb;
     $rows = $wpdb->get_results(
@@ -475,22 +495,10 @@ function mmgr_get_event_ticket_sales_summaries() {
         if (!isset($summaries[$event_id])) {
             $summaries[$event_id] = array('total' => 0, 'single_men' => 0, 'single_ladies' => 0, 'couples' => 0, 'other' => 0);
         }
-        $level = strtolower(trim($row['level'] ?? ''));
-        $sex = strtolower(trim($row['sex'] ?? ''));
+        $category = mmgr_ticket_member_category($row);
         $count = (int) $row['ticket_count'];
-        if (strpos($level, 'couple') !== false) {
-            $summaries[$event_id]['couples'] += $count;
-            $summaries[$event_id]['total'] += 2 * $count;
-            continue;
-        }
-        if ($sex === 'male' || ($sex === '' && in_array($level, array('male', 'single male'), true))) {
-            $summaries[$event_id]['single_men'] += $count;
-        } elseif ($sex === 'female' || ($sex === '' && in_array($level, array('female', 'single female'), true))) {
-            $summaries[$event_id]['single_ladies'] += $count;
-        } else {
-            $summaries[$event_id]['other'] += $count;
-        }
-        $summaries[$event_id]['total'] += $count;
+        $summaries[$event_id][$category] += $count;
+        $summaries[$event_id]['total'] += ($category === 'couples' ? 2 : 1) * $count;
     }
     return $summaries;
 }
@@ -498,12 +506,37 @@ function mmgr_get_event_ticket_sales_summaries() {
 /**
  * Ticket rows, not RSVPs, consume places. Couples use two admissions.
  */
-function mmgr_event_has_ticket_capacity($event, $member = null, $for_update = false) {
-    $limit = (int) ($event['ticket_limit'] ?? 0);
-    if ($limit === 0 || !empty($member['vip'])) {
-        return true;
+function mmgr_event_ticket_capacity_reason($event, $member = null, $for_update = false) {
+    if (!empty($member['vip'])) {
+        return '';
     }
     global $wpdb;
+    $category = $member ? mmgr_ticket_member_category($member) : 'other';
+    $category_limit = (int) ($event['ticket_limit_' . $category] ?? 0);
+    if ($category !== 'other' && $category_limit > 0) {
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT m.level, m.sex FROM {$wpdb->prefix}membership_member_event_tickets t
+             LEFT JOIN {$wpdb->prefix}memberships m ON m.id = t.member_id
+             WHERE t.event_id = %d" . ($for_update ? ' FOR UPDATE' : ''),
+            (int) $event['id']
+        ), ARRAY_A);
+        if ($rows === null || !empty($wpdb->last_error)) {
+            throw new RuntimeException('Unable to load event ticket availability. Please try again.');
+        }
+        $used = 0;
+        foreach ($rows as $row) {
+            if (mmgr_ticket_member_category($row) === $category) {
+                $used++;
+            }
+        }
+        if ($used >= $category_limit) {
+            return $category;
+        }
+    }
+    $limit = (int) ($event['ticket_limit'] ?? 0);
+    if ($limit === 0) {
+        return '';
+    }
     $used = $wpdb->get_var($wpdb->prepare(
         "SELECT COALESCE(SUM(CASE WHEN LOWER(TRIM(m.level)) LIKE '%%couple%%' THEN 2 ELSE 1 END), 0)
          FROM {$wpdb->prefix}membership_member_event_tickets t
@@ -515,7 +548,21 @@ function mmgr_event_has_ticket_capacity($event, $member = null, $for_update = fa
         throw new RuntimeException('Unable to load event ticket availability. Please try again.');
     }
     $required = $member && strpos(strtolower(trim($member['level'] ?? '')), 'couple') !== false ? 2 : 1;
-    return (int) $used + $required <= $limit;
+    return (int) $used + $required <= $limit ? '' : 'total';
+}
+
+function mmgr_event_has_ticket_capacity($event, $member = null, $for_update = false) {
+    return mmgr_event_ticket_capacity_reason($event, $member, $for_update) === '';
+}
+
+function mmgr_event_ticket_sold_out_message($reason) {
+    $messages = array(
+        'single_men' => 'Max single men tickets sold at this time.',
+        'single_ladies' => 'Max single ladies tickets sold at this time.',
+        'couples' => 'Max couples tickets sold at this time.',
+        'total' => 'SOLD OUT — There are not enough places available for your ticket.',
+    );
+    return $messages[$reason];
 }
 
 /**
@@ -543,7 +590,7 @@ function mmgr_get_member_today_event_ticket_statuses($member_id) {
 function mmgr_get_member_ticket_options($member_id) {
     global $wpdb;
     return $wpdb->get_results($wpdb->prepare(
-        "SELECT e.id, e.event_name, e.event_date, e.ticket_prices, e.ticket_limit,
+        "SELECT e.id, e.event_name, e.event_date, e.ticket_prices, e.ticket_limit, e.ticket_price_increase_at, e.ticket_price_increase,
                 t.id AS paid_ticket_id, t.vip_grant
          FROM {$wpdb->prefix}membership_events e
          LEFT JOIN {$wpdb->prefix}membership_member_event_tickets t
@@ -663,6 +710,58 @@ function mmgr_get_event_ticket_prices($event) {
     return $prices;
 }
 
+/**
+ * Convert a site-local cutoff to UTC, rejecting nonexistent or repeated DST times.
+ */
+function mmgr_ticket_cutoff_to_utc($input) {
+    if (!is_string($input) || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D', $input)) {
+        return false;
+    }
+    $zone = wp_timezone();
+    $local = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $input, $zone);
+    if (!$local || $local->format('Y-m-d\TH:i') !== $input || (int) $local->format('Y') < 1000) {
+        return false;
+    }
+    $timestamp = $local->getTimestamp();
+    $transitions = $zone->getTransitions($timestamp - 86400, $timestamp + 86400);
+    if ($transitions !== false) {
+        $wall_time = $timestamp + $local->getOffset();
+        $previous_offset = $transitions[0]['offset'];
+        foreach (array_slice($transitions, 1) as $transition) {
+            $offset = $transition['offset'];
+            if ($offset < $previous_offset && $wall_time >= $transition['ts'] + $offset &&
+                $wall_time < $transition['ts'] + $previous_offset) {
+                return false;
+            }
+            $previous_offset = $offset;
+        }
+    }
+    return $local->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+}
+
+function mmgr_ticket_cutoff_local($utc) {
+    return (new DateTimeImmutable($utc, new DateTimeZone('UTC')))->setTimezone(wp_timezone())->format('Y-m-d\TH:i');
+}
+
+function mmgr_get_current_event_ticket_prices($event, $now = null) {
+    $prices = mmgr_get_event_ticket_prices($event);
+    if (!empty($event['ticket_price_increase_at'])) {
+        $cutoff = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $event['ticket_price_increase_at'], new DateTimeZone('UTC'));
+        if (!$cutoff || $cutoff->format('Y-m-d H:i:s') !== $event['ticket_price_increase_at'] ||
+            !isset($event['ticket_price_increase']) || !is_numeric($event['ticket_price_increase']) ||
+            (float) $event['ticket_price_increase'] <= 0) {
+            throw new RuntimeException('Invalid event ticket price increase configuration.');
+        }
+        if (($now ?? time()) >= $cutoff->getTimestamp()) {
+            foreach ($prices as &$price) {
+                $price = round($price + (float) $event['ticket_price_increase'], 2);
+            }
+            unset($price);
+        }
+    }
+    return $prices;
+}
+
 function mmgr_can_upgrade_to_couple($member) {
     return in_array(strtolower(trim($member['level'] ?? '')), array('single', 'male', 'female', 'single male', 'single female'), true);
 }
@@ -712,7 +811,7 @@ function mmgr_calculate_event_ticket_total($event, $member) {
     global $wpdb;
 
     $level  = isset($member['level']) ? (string) $member['level'] : '';
-    $prices = mmgr_get_event_ticket_prices($event);
+    $prices = mmgr_get_current_event_ticket_prices($event);
     $available    = array_key_exists($level, $prices);
     $ticket_price = $available ? $prices[$level] : 0.0;
 

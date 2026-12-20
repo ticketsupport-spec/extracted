@@ -19,7 +19,10 @@ function admin_url($path) { return '/wp-admin/' . $path; }
 function wp_nonce_field($action, $name) {}
 function wp_editor($value, $id, $settings) {}
 function checked($value, $expected) {}
-function mmgr_get_event_ticket_prices($event) { return array(); }
+function add_action($hook, $callback) {}
+function wp_timezone() { return new DateTimeZone($GLOBALS['test_timezone'] ?? 'America/Toronto'); }
+function wp_timezone_string() { return $GLOBALS['test_timezone'] ?? 'America/Toronto'; }
+require __DIR__ . '/../membership-manager-qr/includes/member-portal-functions.php';
 function mmgr_save_admin_event($id, $data) {
     global $wpdb;
     return $id ? $wpdb->update('wp_membership_events', $data, array('id' => $id)) :
@@ -96,6 +99,71 @@ foreach (array('-1', '1.5', 'many', '2147483648', array('10')) as $invalid_limit
 $_POST['ticket_limit'] = '0';
 render_admin_event();
 expect($wpdb->events[1]['ticket_limit'] === 0, 'Admin can clear the limit for unlimited availability');
+$_POST['ticket_limit_single_men'] = '20';
+$_POST['ticket_limit_single_ladies'] = '';
+$_POST['ticket_limit_couples'] = '5';
+render_admin_event();
+expect($wpdb->events[1]['ticket_limit_single_men'] === 20 && $wpdb->events[1]['ticket_limit_single_ladies'] === 0 &&
+    $wpdb->events[1]['ticket_limit_couples'] === 5, 'Category limits save independently and blank means unlimited');
+$_POST = array();
+$html = render_admin_event();
+expect(str_contains($html, 'id="ticket_limit_single_men" min="0" max="2147483647" step="1" value="20"') &&
+    str_contains($html, 'id="ticket_limit_single_ladies" min="0" max="2147483647" step="1" value=""'), 'Editor displays saved category limits and blank unlimited');
+$_POST = array('save_event' => 1, 'event_nonce' => 'valid', 'ticket_limit_single_men' => '-1');
+$writes = $wpdb->writes;
+expect(str_contains(render_admin_event(), 'Category ticket limits must be blank') && $wpdb->writes === $writes,
+    'Invalid category limit is rejected without saving');
+$_POST = array(
+    'save_event' => 1, 'event_nonce' => 'valid', 'event_id' => 1,
+    'event_name' => 'Private party', 'event_date' => '2099-10-31', 'description' => '',
+    'ticket_price_increase_at' => '2027-07-01T12:30', 'ticket_price_increase' => '12.50',
+);
+render_admin_event();
+expect($wpdb->events[1]['ticket_price_increase_at'] === '2027-07-01 16:30:00' &&
+    $wpdb->events[1]['ticket_price_increase'] === '12.50', 'Event saves local cutoff as UTC with an increase');
+$_POST = array();
+$html = render_admin_event();
+expect(str_contains($html, 'value="2027-07-01T12:30"') && str_contains($html, 'value="12.50"') &&
+    str_contains($html, 'America/Toronto'), 'Editor displays saved cutoff in website time zone');
+$GLOBALS['test_timezone'] = 'Europe/London';
+expect(str_contains(render_admin_event(), 'value="2027-07-01T17:30"'), 'Changing website time zone displays the same instant in the new zone');
+$_POST = array(
+    'save_event' => 1, 'event_nonce' => 'valid', 'event_id' => 1,
+    'event_name' => 'Private party', 'event_date' => '2099-10-31', 'description' => '',
+    'ticket_price_increase_at' => '2027-07-01T17:30', 'ticket_price_increase' => '12.50',
+);
+render_admin_event();
+expect($wpdb->events[1]['ticket_price_increase_at'] === '2027-07-01 16:30:00',
+    'Resaving after a time zone change keeps the original instant');
+$GLOBALS['test_timezone'] = 'America/Toronto';
+$_POST = array(
+    'save_event' => 1, 'event_nonce' => 'valid', 'event_id' => 1,
+    'event_name' => 'Private party', 'event_date' => '2099-10-31', 'description' => '',
+    'ticket_price_increase_at' => '2027-07-01T12:30', 'ticket_price_increase' => '12.50',
+);
+$writes = $wpdb->writes;
+foreach (array(
+    array('ticket_price_increase_at' => '2027-03-14T02:30'),
+    array('ticket_price_increase_at' => '2027-11-07T01:30'),
+    array('ticket_price_increase_at' => '2027-02-30T12:30'),
+    array('ticket_price_increase_at' => '0001-01-01T12:30'),
+    array('ticket_price_increase_at' => ''),
+    array('ticket_price_increase' => ''),
+    array('ticket_price_increase' => '-1'),
+    array('ticket_price_increase' => '1.999'),
+    array('ticket_price_increase' => array('10')),
+) as $invalid) {
+    $valid = $_POST;
+    $_POST = array_merge($_POST, $invalid);
+    expect(str_contains(render_admin_event(), 'Enter a valid increase amount') && $wpdb->writes === $writes,
+        'Invalid, incomplete, nonexistent or ambiguous cutoff is rejected');
+    $_POST = $valid;
+}
+$_POST['ticket_price_increase_at'] = '';
+$_POST['ticket_price_increase'] = '';
+render_admin_event();
+expect($wpdb->events[1]['ticket_price_increase_at'] === null && $wpdb->events[1]['ticket_price_increase'] === '0.00',
+    'Clearing both cutoff fields disables the increase');
 $writes = $wpdb->writes;
 $_POST['event_nonce'] = 'invalid';
 render_admin_event();

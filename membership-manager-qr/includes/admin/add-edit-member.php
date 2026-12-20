@@ -143,7 +143,7 @@ if (!isset($_POST['mmgr_note_action']) && isset($_POST['mmgr_save_member'])) {
         }
 
         if ($member_saved === false) {
-            echo '<div class="notice notice-error"><p>Member could not be saved. No membership or ticket changes were committed. Check event capacity (couples need two places), the amount, event prices and selections, then try again. For a couples-to-single conversion, select a configured single membership level and enter the retained person\'s first name, last name and valid date of birth. If this persists, verify database access and InnoDB storage support. Any submitted note has not been saved.</p></div>';
+            echo '<div class="notice notice-error"><p>Member could not be saved. No membership or ticket changes were committed. Check event capacity and category limits (couples need two places), the amount, event prices and selections, then try again. For a couples-to-single conversion, select a configured single membership level and enter the retained person\'s first name, last name and valid date of birth. If this persists, verify database access and InnoDB storage support. Any submitted note has not been saved.</p></div>';
         } elseif ($editing) {
             
             // Handle password management
@@ -436,7 +436,7 @@ if ($editing && $member && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', 
                     <th>Paid Event Tickets</th>
                     <td>
                         <input type="hidden" name="mmgr_paid_tickets_present" value="1">
-                        <p class="description">Check an event and select Paid or COMP before saving. Paid records the configured price for the selected membership level (couple price is per couple). COMP grants free access and records COMP'D TICKET. Existing ticket status is retained on resave; unchecking revokes access, not a refund, and retains its RSVP and audit history.</p>
+                        <p class="description">Check an event and select Paid or COMP before saving. Paid records the price in effect when staff saves the ticket, including any scheduled increase (couple price is per couple). COMP grants free access and records COMP'D TICKET. Existing ticket status is retained on resave; unchecking revokes access, not a refund, and retains its RSVP and audit history.</p>
                         <?php if ($ticket_options): ?>
                             <?php foreach ($ticket_options as $ticket_event): ?>
                                 <?php if (!empty($ticket_event['vip_grant'])): ?>

@@ -577,6 +577,24 @@ account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('
 expect(!$wpdb->tickets && !$wpdb->ledger, 'Leading-zero ID cannot bypass ticket price validation or audit');
 account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('5'), 'ticket_methods' => array(5 => 'comp')));
 expect(isset($wpdb->tickets[7][5]) && $wpdb->ledger[0]['amount'] === 0, 'Explicit COMP works without configured paid price');
+foreach (array('paid' => 27.5, 'comp' => 0) as $method => $expected) {
+    $wpdb = new AccountDatabase();
+    $wpdb->events[5]['ticket_price_increase_at'] = gmdate('Y-m-d H:i:s', time() - 60);
+    $wpdb->events[5]['ticket_price_increase'] = '7.50';
+    account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('5'),
+        'ticket_methods' => array(5 => $method)));
+    expect(isset($wpdb->tickets[7][5]) && $wpdb->ledger[0]['amount'] == $expected,
+        "Scheduled increase records the correct $method ticket ledger amount");
+}
+$wpdb = new AccountDatabase();
+$wpdb->events[5]['ticket_price_increase_at'] = gmdate('Y-m-d H:i:s', time() + 3600);
+$wpdb->events[5]['ticket_price_increase'] = '7.50';
+account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('5')));
+expect($wpdb->ledger[0]['amount'] == 20, 'Ticket sale before cutoff records early-bird price');
+$wpdb->events[5]['ticket_price_increase_at'] = gmdate('Y-m-d H:i:s', time() - 60);
+account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('5')));
+expect(count($wpdb->ledger) === 1 && $wpdb->ledger[0]['amount'] == 20,
+    'Resaving an existing ticket after cutoff does not change its recorded price');
 foreach (array('paid', 'comp') as $method) {
     $wpdb = new AccountDatabase();
     account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('05', '005', '5'),

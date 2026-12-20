@@ -25,7 +25,12 @@ if (!$table_exists) {
         sort_order INT DEFAULT 0,
         tickets_enabled TINYINT(1) NOT NULL DEFAULT 0,
         ticket_limit INT UNSIGNED NOT NULL DEFAULT 0,
+        ticket_limit_single_men INT UNSIGNED NOT NULL DEFAULT 0,
+        ticket_limit_single_ladies INT UNSIGNED NOT NULL DEFAULT 0,
+        ticket_limit_couples INT UNSIGNED NOT NULL DEFAULT 0,
         ticket_prices TEXT NULL DEFAULT NULL,
+        ticket_price_increase_at DATETIME NULL DEFAULT NULL,
+        ticket_price_increase DECIMAL(10,2) NOT NULL DEFAULT 0,
         ticket_pay_cash TINYINT(1) NOT NULL DEFAULT 0,
         ticket_pay_etransfer TINYINT(1) NOT NULL DEFAULT 0,
         ticket_etransfer_email VARCHAR(255) NULL DEFAULT NULL,
@@ -69,11 +74,40 @@ if (isset($_GET['delete']) && isset($_GET['_wpnonce'])) {
 }
 
 // Handle form submission
+$category_limits_valid = true;
+foreach (array('ticket_limit_single_men', 'ticket_limit_single_ladies', 'ticket_limit_couples') as $limit_field) {
+    $value = $_POST[$limit_field] ?? '';
+    if ($value !== '' && filter_var($value, FILTER_VALIDATE_INT, array('options' => array('min_range' => 0, 'max_range' => 2147483647))) === false) {
+        $category_limits_valid = false;
+    }
+}
 if (isset($_POST['save_event']) && isset($_POST['event_nonce'])) {
+    $increase_input = $_POST['ticket_price_increase'] ?? '';
+    $cutoff_input = $_POST['ticket_price_increase_at'] ?? '';
+    $increase_valid = is_string($increase_input) && ($increase_input === '' ||
+        preg_match('/^(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,2})?$/D', $increase_input));
+    $cutoff_utc = null;
+    if (is_string($cutoff_input) && $cutoff_input !== '') {
+        $existing = !empty($_POST['event_id']) ? $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM $events_table WHERE id = %d", (int) $_POST['event_id']
+        ), ARRAY_A) : null;
+        if (!empty($existing['ticket_price_increase_at']) &&
+            mmgr_ticket_cutoff_local($existing['ticket_price_increase_at']) === $cutoff_input) {
+            $cutoff_utc = $existing['ticket_price_increase_at'];
+        } else {
+            $cutoff_utc = mmgr_ticket_cutoff_to_utc($cutoff_input);
+        }
+    }
     if (!wp_verify_nonce($_POST['event_nonce'], 'save_event')) {
         echo '<div class="notice notice-error"><p>Security check failed.</p></div>';
     } elseif (filter_var($_POST['ticket_limit'] ?? '0', FILTER_VALIDATE_INT, array('options' => array('min_range' => 0, 'max_range' => 2147483647))) === false) {
         echo '<div class="notice notice-error"><p>Ticket limit must be a whole number of people, zero or greater.</p></div>';
+    } elseif (!$category_limits_valid) {
+        echo '<div class="notice notice-error"><p>Category ticket limits must be blank or a whole number, zero or greater.</p></div>';
+    } elseif (!$increase_valid || !is_string($cutoff_input) ||
+        (($cutoff_input === '') !== ($increase_input === '' || (float) $increase_input == 0)) ||
+        ($cutoff_input !== '' && !$cutoff_utc)) {
+        echo '<div class="notice notice-error"><p>Enter a valid increase amount and date and time together. The time must exist and be unambiguous in the website time zone.</p></div>';
     } else {
         $event_id = isset($_POST['event_id']) ? intval($_POST['event_id']) : null;
         $event_name = sanitize_text_field(wp_unslash($_POST['event_name']));
@@ -107,7 +141,12 @@ if (isset($_POST['save_event']) && isset($_POST['event_nonce'])) {
         $ticket_data = array(
             'tickets_enabled'        => $tickets_enabled,
             'ticket_limit'           => (int) ($_POST['ticket_limit'] ?? 0),
+            'ticket_limit_single_men' => (int) ($_POST['ticket_limit_single_men'] ?? 0),
+            'ticket_limit_single_ladies' => (int) ($_POST['ticket_limit_single_ladies'] ?? 0),
+            'ticket_limit_couples'   => (int) ($_POST['ticket_limit_couples'] ?? 0),
             'ticket_prices'          => wp_json_encode($ticket_prices),
+            'ticket_price_increase_at' => $cutoff_utc,
+            'ticket_price_increase'  => $cutoff_utc ? $increase_input : '0.00',
             'ticket_pay_cash'        => $ticket_pay_cash,
             'ticket_pay_etransfer'   => $ticket_pay_etransfer,
             'ticket_etransfer_email' => $ticket_etransfer_email,
@@ -285,6 +324,19 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                         </td>
                     </tr>
                     <tr>
+                        <th>Ticket Limits by Category</th>
+                        <td>
+                            <?php foreach (array('single_men' => 'Single men', 'single_ladies' => 'Single ladies', 'couples' => 'Couples') as $category => $label):
+                                $field = 'ticket_limit_' . $category;
+                                $value = (int) ($editing_event[$field] ?? 0);
+                            ?>
+                                <p><label for="<?php echo esc_attr($field); ?>"><?php echo esc_html($label); ?></label>
+                                    <input type="number" name="<?php echo esc_attr($field); ?>" id="<?php echo esc_attr($field); ?>" min="0" max="2147483647" step="1" value="<?php echo esc_attr($value ?: ''); ?>"></p>
+                            <?php endforeach; ?>
+                            <p class="description">Leave blank or enter 0 for unlimited. Each couple counts as one couple ticket. Categories follow the member's current level and sex; unclassified members do not count toward a category limit. Paid and complimentary tickets count; RSVPs do not. VIPs may exceed these limits. The overall people limit still applies.</p>
+                        </td>
+                    </tr>
+                    <tr>
                         <th>Ticket Price per Level</th>
                         <td>
                             <?php if (empty($membership_levels)): ?>
@@ -302,6 +354,16 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                                 <?php endforeach; ?>
                                 <p class="description">Leave blank to make tickets unavailable for that level. Members without a paid membership are charged the membership fee plus the ticket price.</p>
                             <?php endif; ?>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th><label for="ticket_price_increase_at">Early-bird price ends</label></th>
+                        <td>
+                            <input type="datetime-local" name="ticket_price_increase_at" id="ticket_price_increase_at" value="<?php echo esc_attr(!empty($editing_event['ticket_price_increase_at']) ? mmgr_ticket_cutoff_local($editing_event['ticket_price_increase_at']) : ''); ?>">
+                            <p><label for="ticket_price_increase">Increase per ticket: $</label>
+                                <input type="number" name="ticket_price_increase" id="ticket_price_increase" min="0.01" max="99999999.99" step="0.01" value="<?php echo esc_attr(!empty($editing_event['ticket_price_increase_at']) ? $editing_event['ticket_price_increase'] : ''); ?>"></p>
+                            <p class="description">Optional: enter both fields or leave both blank. The prices above apply until this time; the increase applies at and after it. Time zone: <?php echo esc_html(wp_timezone_string()); ?> (change in Membership Settings). Existing tickets are unchanged.</p>
                         </td>
                     </tr>
 
