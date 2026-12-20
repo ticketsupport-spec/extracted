@@ -126,6 +126,123 @@ function mmgr_ajax_checkin_note() {
 
 add_action('wp_ajax_mmgr_checkin', 'mmgr_handle_checkin');
 add_action('wp_ajax_nopriv_mmgr_checkin', 'mmgr_handle_checkin');
+add_action('wp_ajax_mmgr_event_ticket_checkin', 'mmgr_handle_event_ticket_checkin');
+
+function mmgr_handle_event_ticket_checkin() {
+    global $wpdb;
+
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error(array('message' => 'Only authorized staff can admit event tickets.'));
+        return;
+    }
+
+    $nonce = isset($_POST['nonce']) ? sanitize_text_field(wp_unslash($_POST['nonce'])) : '';
+    if (!wp_verify_nonce($nonce, 'mmgr_event_ticket_checkin')) {
+        wp_send_json_error(array('message' => 'Unable to verify this event check-in request.'));
+        return;
+    }
+
+    $code = isset($_POST['code']) ? sanitize_text_field(wp_unslash($_POST['code'])) : '';
+    $event_id = isset($_POST['event_id']) ? absint($_POST['event_id']) : 0;
+    $scan_method = isset($_POST['scan_method']) ? sanitize_text_field(wp_unslash($_POST['scan_method'])) : '';
+    if ($code === '' || $event_id < 1 || !in_array($scan_method, array('qr', 'manual'), true)) {
+        wp_send_json_error(array('message' => 'Select an event and scan or enter a member code.'));
+        return;
+    }
+
+    $member = $wpdb->get_row($wpdb->prepare(
+        "SELECT id, name, banned FROM {$wpdb->prefix}memberships WHERE member_code = %s",
+        $code
+    ), ARRAY_A);
+    if (!empty($wpdb->last_error)) {
+        error_log('[MMGR Event Check-In] Could not look up member: ' . $wpdb->last_error);
+        wp_send_json_error(array('message' => 'Unable to verify this member. Please try again.'));
+        return;
+    }
+    if (!$member) {
+        wp_send_json_error(array('message' => 'Member not found.'));
+        return;
+    }
+    if (!empty($member['banned'])) {
+        wp_send_json_error(array('message' => 'Access denied. This member is not admitted.'));
+        return;
+    }
+
+    $scan_time = current_time('mysql');
+    $today = substr($scan_time, 0, 10);
+    $ticket = $wpdb->get_row($wpdb->prepare(
+        "SELECT t.id AS ticket_id, e.id AS event_id, e.event_name
+         FROM {$wpdb->prefix}membership_member_event_tickets t
+         INNER JOIN {$wpdb->prefix}membership_events e ON e.id = t.event_id
+         WHERE t.member_id = %d AND e.id = %d AND e.event_date = %s AND e.active = 1
+         LIMIT 1",
+        $member['id'],
+        $event_id,
+        $today
+    ), ARRAY_A);
+    if (!empty($wpdb->last_error)) {
+        error_log('[MMGR Event Check-In] Could not verify event ticket: ' . $wpdb->last_error);
+        wp_send_json_error(array('message' => 'Unable to verify this event ticket. Please try again.'));
+        return;
+    }
+    if (!$ticket) {
+        wp_send_json_error(array('message' => 'No valid ticket was found for this event today.'));
+        return;
+    }
+
+    if (!mmgr_ensure_event_ticket_checkins_table()) {
+        error_log('[MMGR Event Check-In] Could not create or access ticket check-in storage: ' . $wpdb->last_error);
+        wp_send_json_error(array('message' => 'Unable to record ticket use. Please try again.'));
+        return;
+    }
+
+    $checkins_table = $wpdb->prefix . 'membership_event_ticket_checkins';
+    $existing = $wpdb->get_var($wpdb->prepare(
+        "SELECT ticket_id FROM $checkins_table WHERE ticket_id = %d",
+        $ticket['ticket_id']
+    ));
+    if (!empty($wpdb->last_error)) {
+        error_log('[MMGR Event Check-In] Could not check ticket usage: ' . $wpdb->last_error);
+        wp_send_json_error(array('message' => 'Unable to verify whether this ticket was used. Please try again.'));
+        return;
+    }
+    if ($existing) {
+        wp_send_json_error(array('message' => 'This event ticket has already been used.'));
+        return;
+    }
+
+    $inserted = $wpdb->query($wpdb->prepare(
+        "INSERT INTO $checkins_table (ticket_id, event_id, member_id, scan_method, checked_in_at)
+         VALUES (%d, %d, %d, %s, %s)",
+        $ticket['ticket_id'],
+        $ticket['event_id'],
+        $member['id'],
+        $scan_method,
+        $scan_time
+    ));
+    if ($inserted === false) {
+        $insert_error = $wpdb->last_error;
+        $existing = $wpdb->get_var($wpdb->prepare(
+            "SELECT ticket_id FROM $checkins_table WHERE ticket_id = %d",
+            $ticket['ticket_id']
+        ));
+        if ($existing) {
+            wp_send_json_error(array('message' => 'This event ticket has already been used.'));
+            return;
+        }
+        error_log('[MMGR Event Check-In] Could not record ticket ' . (int) $ticket['ticket_id'] . ': ' . $insert_error);
+        wp_send_json_error(array('message' => 'Unable to record ticket use. Please try again.'));
+        return;
+    }
+
+    wp_send_json_success(array(
+        'message' => 'Ticket admitted.',
+        'member_name' => $member['name'],
+        'event_name' => $ticket['event_name'],
+        'ticket_id' => (int) $ticket['ticket_id'],
+        'scan_method' => $scan_method,
+    ));
+}
 
 function mmgr_get_recent_checkin_people_count() {
     global $wpdb;

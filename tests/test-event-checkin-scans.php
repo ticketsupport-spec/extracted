@@ -6,9 +6,11 @@ define('DAY_IN_SECONDS', 86400);
 
 function add_action($hook, $callback) {}
 function current_time($format) { global $local_time; return $local_time; }
+function absint($value) { return abs((int) $value); }
 function sanitize_text_field($value) { return $value; }
 function wp_unslash($value) { return $value; }
-function current_user_can($capability) { return false; }
+function current_user_can($capability) { global $can_manage_options; return !empty($can_manage_options); }
+function wp_verify_nonce($nonce, $action) { return $nonce === 'valid-event-ticket-nonce'; }
 function esc_html($value) { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); }
 function esc_attr($value) { return esc_html($value); }
 function esc_textarea($value) { return esc_html($value); }
@@ -39,6 +41,7 @@ class ScanDatabase {
     public $prefix = 'wp_';
     public $last_error = '';
     public $fail_insert = false;
+    public $fail_ticket_insert = false;
     public $fail_create = false;
     public $db;
 
@@ -61,7 +64,8 @@ class ScanDatabase {
             (5, 'eve', 'Eve', 'Eve', '', 'Single', 0, 0, 1)");
         $this->db->exec("INSERT INTO wp_membership_events VALUES
             (1, 'Event', '2026-03-08', 1, 0, 0),
-            (2, 'Next day', '2026-03-09', 1, 0, 0)");
+            (2, 'Next day', '2026-03-09', 1, 0, 0),
+            (3, 'Same-day event', '2026-03-08', 1, 0, 0)");
         $this->db->exec("INSERT INTO wp_membership_event_rsvps VALUES (1,1),(1,2),(1,3),(1,4),(1,5),(2,1)");
         $this->db->exec("INSERT INTO wp_membership_visits VALUES (2,'2026-03-08 23:59:59'), (3,'2026-03-09 00:00:00')");
     }
@@ -84,7 +88,12 @@ class ScanDatabase {
             $this->last_error = 'insert failed';
             return false;
         }
+        if ($this->fail_ticket_insert && str_starts_with($sql, 'INSERT INTO wp_membership_event_ticket_checkins')) {
+            $this->last_error = 'ticket insert failed';
+            return false;
+        }
         $sql = str_replace(' ENGINE=InnoDB ', '', $sql);
+        $sql = str_replace("PRIMARY KEY (ticket_id),\n        KEY event_member (event_id, member_id)", 'PRIMARY KEY (ticket_id)', $sql);
         $sql = str_replace('ON DUPLICATE KEY UPDATE scan_time = VALUES(scan_time)', 'ON CONFLICT(member_id, scan_date) DO UPDATE SET scan_time = excluded.scan_time', $sql);
         return $this->db->exec($sql);
     }
@@ -95,12 +104,17 @@ class ScanDatabase {
                 if ($this->fail_create) return null;
                 return $this->db->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'wp_membership_checkin_scans'")->fetchColumn() ?: null;
             }
+            if (str_contains($sql, 'membership_event_ticket_checkins')) {
+                if ($this->fail_create) return null;
+                return $this->db->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'wp_membership_event_ticket_checkins'")->fetchColumn() ?: null;
+            }
             return str_contains($sql, 'membership_events') ? 'wp_membership_events' : null;
         }
         if (str_contains($sql, 'membership_special_fees')) return null;
         return $this->db->query($sql)->fetchColumn();
     }
     public function get_row($sql, $format = null) {
+        $this->last_error = '';
         if (str_contains($sql, 'membership_levels')) return null;
         $row = $this->db->query($sql)->fetch(PDO::FETCH_ASSOC);
         return $row ?: null;
@@ -123,6 +137,11 @@ function scan($code) {
     $_POST = array('code' => $code);
     try { mmgr_handle_checkin(); } catch (CheckinResponse $response) { return $response; }
     throw new RuntimeException('No scan response');
+}
+function event_ticket_scan($code, $event_id, $nonce = 'valid-event-ticket-nonce', $scan_method = 'qr') {
+    $_POST = array('code' => $code, 'event_id' => $event_id, 'nonce' => $nonce, 'scan_method' => $scan_method);
+    try { mmgr_handle_event_ticket_checkin(); } catch (CheckinResponse $response) { return $response; }
+    throw new RuntimeException('No event ticket response');
 }
 function event_html() {
     $_POST = array();
@@ -159,26 +178,64 @@ $wpdb->db->exec("INSERT INTO wp_memberships (id, member_code, name, first_name, 
 $wpdb->db->exec("INSERT INTO wp_membership_member_event_tickets VALUES
     (1,1,6,0,'2026-03-01 10:00:00'), (2,1,7,0,'2026-03-01 10:00:00'),
     (3,1,8,0,'2026-03-01 10:00:00'), (4,1,9,0,'2026-03-01 10:00:00'),
-    (5,1,10,0,'2026-03-01 10:00:00')");
-$wpdb->db->exec("DELETE FROM wp_membership_checkin_scans WHERE member_id = 2");
+    (5,1,10,0,'2026-03-01 10:00:00'), (6,3,6,0,'2026-03-01 10:00:00'),
+    (7,2,6,0,'2026-03-01 10:00:00')");
 $wpdb->db->exec("INSERT INTO wp_membership_visits VALUES
     (6,'2026-03-09 00:00:00'), (7,'2026-03-09 23:59:59'),
     (8,'2026-03-10 00:00:00'), (9,'2026-03-07 23:59:59')");
 $wpdb->db->exec("INSERT INTO wp_membership_checkin_scans (member_id, scan_date, scan_time)
-    VALUES (10,'2026-03-09','2026-03-09 01:00:00')");
+    VALUES (10,'2026-03-08','2026-03-08 01:00:00')");
 
-$html = event_html();
-preg_match('/<dialog id="mmgr-attendees-1".*?<\/dialog>/s', $html, $first_event);
-preg_match('/<dialog id="mmgr-attendees-2".*?<\/dialog>/s', $html, $next_event);
-expect(str_contains($first_event[0], 'Alice — Not specified</td><td>RSVP only — no ticket</td><td>Scanned'), 'The event roster shows an event-date QR scan without a confirmed visit');
-expect(str_contains($first_event[0], 'Bob — Not specified</td><td>RSVP only — no ticket</td><td>Not scanned'), 'A website visit without a QR scan does not count');
-expect(str_contains($first_event[0], 'Carol — Not specified</td><td>RSVP only — no ticket</td><td>Not scanned'), 'A visit at midnight on the following day does not count');
-expect(str_contains($next_event[0], 'Alice — Not specified</td><td>RSVP only — no ticket</td><td>Not scanned'), 'A scan does not match an event on another local date');
-expect(str_contains($first_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>Not scanned'), 'A ticket holder visit at midnight the next day does not count');
-expect(str_contains($first_event[0], 'Grace — Not specified</td><td>Ticket — payment status unknown</td><td>Not scanned'), 'A ticket holder visit at the end of the following day does not count');
-expect(str_contains($first_event[0], 'Heidi — Not specified</td><td>Ticket — payment status unknown</td><td>Not scanned'), 'A visit after the following day does not count');
-expect(str_contains($first_event[0], 'Ivan — Not specified</td><td>Ticket — payment status unknown</td><td>Not scanned'), 'A visit before the event date does not count');
-expect(str_contains($first_event[0], 'Judy — Not specified</td><td>Ticket — payment status unknown</td><td>Not scanned'), 'A ticket holder scan on the following day does not count');
+expect(mmgr_ensure_event_ticket_checkins_table(), 'Event ticket check-in storage is available');
+$can_manage_options = false;
+expect(!event_ticket_scan('frank', 1)->success && (int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins') === 0,
+    'Unauthenticated requests cannot admit event tickets');
+$can_manage_options = true;
+expect(!event_ticket_scan('frank', 1, 'invalid')->success && (int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins') === 0,
+    'Invalid request nonces cannot admit event tickets');
+$first_admission = event_ticket_scan('frank', 1);
+expect($first_admission->success, 'A valid ticket is admitted and recorded for its event');
+expect((int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins WHERE ticket_id = 1 AND event_id = 1 AND member_id = 6') === 1,
+    'Successful admission records the ticket, event, and member');
+$first_scan_html = event_html();
+preg_match('/<dialog id="mmgr-attendees-1".*?<\/dialog>/s', $first_scan_html, $first_event_after_first_scan);
+preg_match('/<dialog id="mmgr-attendees-3".*?<\/dialog>/s', $first_scan_html, $same_day_event_before_scan);
+expect(str_contains($first_event_after_first_scan[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>QR scanned'),
+    'The admitted ticket shows as scanned in its event roster');
+expect(str_contains($same_day_event_before_scan[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>Not used'),
+    'A ticket scan does not mark a different same-day event ticket as used');
+expect(!event_ticket_scan('frank', 1)->success, 'A previously used ticket is not admitted a second time');
+expect(!event_ticket_scan('bob', 1)->success && (int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins WHERE member_id = 2') === 0,
+    'An RSVP-only member is rejected without a ticket-use record');
+expect(!event_ticket_scan('alice', 1)->success && (int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins WHERE member_id = 1') === 0,
+    'A member without an event ticket is rejected without recording a scan');
+expect(!event_ticket_scan('frank', 2)->success && (int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins WHERE ticket_id = 7') === 0,
+    'A ticket for a different date is not admitted');
+expect(!event_ticket_scan('denied', 1)->success && (int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins WHERE member_id = 4') === 0,
+    'A banned member scan does not result in admission or a record');
+$wpdb->fail_ticket_insert = true;
+expect(!event_ticket_scan('grace', 1)->success && (int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins WHERE ticket_id = 2') === 0,
+    'A failed check-in write rejects admission and leaves no ticket-use record');
+$wpdb->fail_ticket_insert = false;
+expect(event_ticket_scan('grace', 1, 'valid-event-ticket-nonce', 'manual')->success,
+    'Manual entry can admit a valid event ticket');
+expect($wpdb->get_var('SELECT scan_method FROM wp_membership_event_ticket_checkins WHERE ticket_id = 2') === 'manual',
+    'Manual ticket admission is recorded as manual');
+expect(event_ticket_scan('frank', 3)->success, 'A separate ticket for another event on the same day can be admitted');
+$same_day_html = event_html();
+preg_match('/<dialog id="mmgr-attendees-1".*?<\/dialog>/s', $same_day_html, $first_event);
+preg_match('/<dialog id="mmgr-attendees-3".*?<\/dialog>/s', $same_day_html, $same_day_event);
+expect(str_contains($first_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>QR scanned'),
+    'The first event roster keeps its ticket use');
+expect(str_contains($same_day_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>QR scanned'),
+    'A different same-day event has an independent ticket-use record');
+expect(str_contains($first_event[0], 'Grace — Not specified</td><td>Ticket — payment status unknown</td><td>Manual entry'),
+    'Manual ticket admission is distinguished from a QR scan');
+expect(str_contains($first_event[0], 'Bob — Not specified</td><td>RSVP only — no ticket</td><td>No ticket'),
+    'An RSVP-only member is not shown as having a ticket');
+expect(str_contains($first_event[0], 'Judy — Not specified</td><td>Ticket — payment status unknown</td><td>Not used'),
+    'A member QR scan that was not admitted as an event ticket does not count as ticket use');
 $wpdb->fail_create = true;
+$wpdb->db->exec('DROP TABLE wp_membership_event_ticket_checkins');
 expect(str_contains(event_html(), 'Unable to load attendees.'), 'The roster reports scan storage failures');
 echo "\nResults: $passed passed, 0 failed\n";

@@ -21,6 +21,29 @@ function mmgr_ensure_checkin_scans_table() {
     ) ENGINE=InnoDB $charset_collate") !== false;
 }
 
+function mmgr_ensure_event_ticket_checkins_table() {
+    global $wpdb;
+
+    $table = $wpdb->prefix . 'membership_event_ticket_checkins';
+    $exists = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+    if ($exists === $table) {
+        return true;
+    }
+    if (!empty($wpdb->last_error)) {
+        return false;
+    }
+    $charset_collate = $wpdb->get_charset_collate();
+    return $wpdb->query("CREATE TABLE IF NOT EXISTS `$table` (
+        ticket_id INT NOT NULL,
+        event_id INT NOT NULL,
+        member_id INT NOT NULL,
+        scan_method VARCHAR(10) NOT NULL,
+        checked_in_at DATETIME NOT NULL,
+        PRIMARY KEY (ticket_id),
+        KEY event_member (event_id, member_id)
+    ) ENGINE=InnoDB $charset_collate") !== false;
+}
+
 function mmgr_create_tables() {
     global $wpdb;
     
