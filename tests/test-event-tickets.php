@@ -595,6 +595,34 @@ try {
 }
 $wpdb->category_query_fails = false;
 
+// Ten couples consume the couples category and two admissions each, never split
+// into five single men and five single ladies.
+$couple_tickets = array();
+for ($id = 20; $id < 30; $id++) {
+    $wpdb->members[$id] = array_merge($couple, array('id' => $id));
+    $couple_tickets[$id] = array(5 => array());
+}
+$wpdb->tickets = $couple_tickets;
+$couple_category_limited = array_merge($event, array(
+    'ticket_limit' => 100,
+    'ticket_limit_single_men' => 5,
+    'ticket_limit_single_ladies' => 5,
+    'ticket_limit_couples' => 10,
+));
+expect(mmgr_event_has_ticket_capacity($couple_category_limited, $man), 'Couples do not consume single-men category capacity');
+expect(mmgr_event_has_ticket_capacity($couple_category_limited, $lady), 'Couples do not consume single-ladies category capacity');
+expect(!mmgr_event_has_ticket_capacity($couple_category_limited, array_merge($couple, array('id' => 30))), 'Ten couples reach the couples category limit');
+
+// Blank or zero category limits are unlimited only within that category.
+// The separate total people limit remains enforced.
+$total_limited = array_merge($event, array(
+    'ticket_limit' => 20,
+    'ticket_limit_single_men' => 0,
+    'ticket_limit_single_ladies' => 0,
+    'ticket_limit_couples' => 0,
+));
+expect(!mmgr_event_has_ticket_capacity($total_limited, array_merge($couple, array('id' => 30))), 'Unlimited categories still stop at the total people limit');
+
 // Event advertisements and paid-holder details remain visible for 24 hours after start.
 $wpdb->events = array(
     array_merge($event, array('id' => 20, 'event_name' => 'Evening event', 'event_date' => '2026-10-10', 'start_time' => '20:00:00')),
