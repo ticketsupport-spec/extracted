@@ -474,7 +474,8 @@ function mmgr_ticket_member_category($member) {
     if ($sex === 'male' || ($sex === '' && in_array($level, array('male', 'single male'), true))) {
         return 'single_men';
     }
-    if ($sex === 'female' || ($sex === '' && in_array($level, array('female', 'single female'), true))) {
+    if (in_array($sex, array('female', 'tg / nb', 'tg/nb'), true) ||
+        ($sex === '' && in_array($level, array('female', 'single female'), true))) {
         return 'single_ladies';
     }
     return 'other';

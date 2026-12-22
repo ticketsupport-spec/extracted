@@ -146,14 +146,22 @@ add_shortcode('membership_registration', function($atts){
             
             <div class="mmgr-field">
                 <label>Membership Type *</label>
-                <select name="level" id="mmgr_level" required onchange="document.getElementById('partner_fields').style.display=this.value=='Couple'?'block':'none';">
-                    <?php
-                    global $wpdb;
-                    $levels = $wpdb->get_results("SELECT level_name FROM {$wpdb->prefix}membership_levels ORDER BY id", ARRAY_A);
-                    foreach($levels as $lvl) {
-                        echo '<option value="'.esc_attr($lvl['level_name']).'">'.esc_html($lvl['level_name']).'</option>';
+                <?php
+                global $wpdb;
+                $levels = $wpdb->get_results("SELECT level_name FROM {$wpdb->prefix}membership_levels ORDER BY id", ARRAY_A);
+                $couple_selected = false;
+                foreach ($levels as $lvl) {
+                    if (stripos($lvl['level_name'], 'couple') !== false) {
+                        $couple_selected = true;
+                        break;
                     }
-                    ?>
+                }
+                ?>
+                <select name="level" id="mmgr_level" required onchange="document.getElementById('partner_fields').style.display=this.value.toLowerCase().indexOf('couple')!==-1?'block':'none';">
+                    <?php foreach($levels as $lvl) {
+                        $is_couple_level = stripos($lvl['level_name'], 'couple') !== false;
+                        echo '<option value="' . esc_attr($lvl['level_name']) . '"' . ($is_couple_level ? ' selected' : '') . '>' . esc_html($lvl['level_name']) . '</option>';
+                    } ?>
                 </select>
             </div>
             
@@ -173,6 +181,7 @@ add_shortcode('membership_registration', function($atts){
                     <option value="">Select</option>
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
+                    <option value="TG / NB">TG / NB</option>
                     <option value="Non-binary">Non-binary</option>
                     <option value="Undisclosed">Prefer not to say</option>
                 </select>
@@ -183,7 +192,7 @@ add_shortcode('membership_registration', function($atts){
                 <input type="date" name="dob" required max="<?php echo date('Y-m-d', strtotime('-18 years')); ?>">
             </div>
             
-            <div id="partner_fields" style="display:none;border-top:2px solid #FF2197;margin-top:20px;padding-top:20px;">
+            <div id="partner_fields" style="display:<?php echo $couple_selected ? 'block' : 'none'; ?>;border-top:2px solid #FF2197;margin-top:20px;padding-top:20px;">
                 <h3>Partner Information</h3>
                 <div class="mmgr-field">
                     <label>Partner First Name</label>
@@ -199,6 +208,7 @@ add_shortcode('membership_registration', function($atts){
                         <option value="">Select</option>
                         <option value="Male">Male</option>
                         <option value="Female">Female</option>
+                        <option value="TG / NB">TG / NB</option>
                         <option value="Non-binary">Non-binary</option>
                         <option value="Undisclosed">Prefer not to say</option>
                     </select>
