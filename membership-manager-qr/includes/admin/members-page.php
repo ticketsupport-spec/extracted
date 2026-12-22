@@ -249,6 +249,7 @@ function mmgr_admin_page() {
       <option value=''>Select Sex</option>
       <option value='Male' <?php echo ($row['sex']=='Male'?'selected':''); ?>>Male</option>
       <option value='Female' <?php echo ($row['sex']=='Female'?'selected':''); ?>>Female</option>
+      <option value='TG / CD' <?php echo ($row['sex']=='TG / CD'?'selected':''); ?>>TG / CD</option>
       <option value='Non-binary' <?php echo ($row['sex']=='Non-binary'?'selected':''); ?>>Non-binary</option>
       <option value='Undisclosed' <?php echo ($row['sex']=='Undisclosed'?'selected':''); ?>>Undisclosed</option>
     </select></td></tr>
@@ -261,6 +262,7 @@ function mmgr_admin_page() {
           <option value=''>Select</option>
           <option value='Male' <?php echo ($row['partner_sex']=='Male'?'selected':''); ?>>Male</option>
           <option value='Female' <?php echo ($row['partner_sex']=='Female'?'selected':''); ?>>Female</option>
+          <option value='TG / CD' <?php echo ($row['partner_sex']=='TG / CD'?'selected':''); ?>>TG / CD</option>
           <option value='Non-binary' <?php echo ($row['partner_sex']=='Non-binary'?'selected':''); ?>>Non-binary</option>
           <option value='Undisclosed' <?php echo ($row['partner_sex']=='Undisclosed'?'selected':''); ?>>Undisclosed</option>
         </select>

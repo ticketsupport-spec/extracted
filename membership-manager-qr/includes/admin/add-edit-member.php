@@ -269,6 +269,7 @@ if ($editing && $member && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', 
                         <option value="">Select</option>
                         <option value="Male" <?php selected($member['sex'] ?? '', 'Male'); ?>>Male</option>
                         <option value="Female" <?php selected($member['sex'] ?? '', 'Female'); ?>>Female</option>
+                        <option value="TG / CD" <?php selected($member['sex'] ?? '', 'TG / CD'); ?>>TG / CD</option>
                         <option value="Non-binary" <?php selected($member['sex'] ?? '', 'Non-binary'); ?>>Non-binary</option>
                         <option value="Undisclosed" <?php selected($member['sex'] ?? '', 'Undisclosed'); ?>>Prefer not to say</option>
                     </select>
@@ -297,6 +298,7 @@ if ($editing && $member && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', 
                         <option value="">Select</option>
                         <option value="Male" <?php selected($member['partner_sex'] ?? '', 'Male'); ?>>Male</option>
                         <option value="Female" <?php selected($member['partner_sex'] ?? '', 'Female'); ?>>Female</option>
+                        <option value="TG / CD" <?php selected($member['partner_sex'] ?? '', 'TG / CD'); ?>>TG / CD</option>
                         <option value="Non-binary" <?php selected($member['partner_sex'] ?? '', 'Non-binary'); ?>>Non-binary</option>
                         <option value="Undisclosed" <?php selected($member['partner_sex'] ?? '', 'Undisclosed'); ?>>Prefer not to say</option>
                     </select>
