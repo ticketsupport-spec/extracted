@@ -22,7 +22,7 @@ function select(value, isTgNb = false) {
 select('__mmgr_tg_nb__', true);
 assert.strictEqual(fields.partner_fields.style.display, 'none');
 assert.strictEqual(fields.mmgr_registration_sex_field.style.display, 'none');
-assert.strictEqual(fields.mmgr_registration_sex.value, 'TG / NB');
+assert.strictEqual(fields.mmgr_registration_sex.value, 'TG / CD');
 assert.strictEqual(fields.mmgr_registration_sex.required, false);
 
 select('Couple');
@@ -33,7 +33,7 @@ assert.strictEqual(fields.mmgr_registration_sex.required, true);
 select('Single Male');
 assert.strictEqual(fields.partner_fields.style.display, 'none');
 assert.strictEqual(fields.mmgr_registration_sex_field.style.display, 'block');
-select('TG / NB', true);
+select('TG / CD', true);
 assert.strictEqual(fields.mmgr_registration_sex_field.style.display, 'none');
-assert.strictEqual(fields.mmgr_registration_sex.value, 'TG / NB');
+assert.strictEqual(fields.mmgr_registration_sex.value, 'TG / CD');
 console.log('Results: 11 passed');

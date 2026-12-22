@@ -71,7 +71,7 @@ expect(mmgr_get_event_ticket_sales_summaries() === array(), 'No paid tickets giv
 $wpdb->groups = array(
     array('event_id' => 5, 'level' => 'Single', 'sex' => 'Male', 'ticket_count' => '3'),
     array('event_id' => 5, 'level' => 'Single', 'sex' => 'Female', 'ticket_count' => '2'),
-    array('event_id' => 5, 'level' => 'Single', 'sex' => 'TG / NB', 'ticket_count' => '2'),
+    array('event_id' => 5, 'level' => 'Single', 'sex' => 'TG / CD', 'ticket_count' => '2'),
     array('event_id' => 5, 'level' => 'Couple', 'sex' => 'Male', 'ticket_count' => '4'),
     array('event_id' => 5, 'level' => ' COUPLES ', 'sex' => 'Female', 'ticket_count' => '1'),
     array('event_id' => 5, 'level' => 'Single Male', 'sex' => '', 'ticket_count' => '1'),
@@ -81,7 +81,7 @@ $wpdb->groups = array(
     array('event_id' => 6, 'level' => 'Couple', 'sex' => '', 'ticket_count' => '1'),
 );
 $summaries = mmgr_get_event_ticket_sales_summaries();
-expect($summaries[5] === array('total' => 21, 'single_men' => 4, 'single_ladies' => 5, 'couples' => 5, 'other' => 2), 'TG / NB tickets share the single-ladies category and couples count twice in the total');
+expect($summaries[5] === array('total' => 21, 'single_men' => 4, 'single_ladies' => 5, 'couples' => 5, 'other' => 2), 'TG / CD tickets share the single-ladies category and couples count twice in the total');
 expect($summaries[6]['total'] === 2 && $summaries[6]['couples'] === 1, 'Events have independent summaries');
 expect(!isset($summaries[7]), 'Events without paid tickets have no sales');
 
