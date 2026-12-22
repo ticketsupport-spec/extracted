@@ -374,8 +374,9 @@ foreach (array('primary', 'partner') as $holder) {
 $wpdb = new AccountDatabase('Couple');
 $html = account_form();
 expect(str_contains($html, 'id="single_account_holder"') && str_contains($html, '>Male</option>') &&
-    str_contains($html, '>Female</option>') && !str_contains($html, '>Couple</option>'),
-    'Couples editor offers conversion with configured single levels only');
+    str_contains($html, '>Female</option>') && str_contains($html, '<option value="TG / CD"') &&
+    substr_count($html, '<option value="TG / CD"') === 2 && !str_contains($html, '>Couple</option>'),
+    'Couples editor offers conversion and TG / CD for primary and partner sex');
 expect($wpdb->members[7]['level'] === 'Couple', 'Normal save does not convert couples');
 
 $wpdb = new AccountDatabase('Couple');
