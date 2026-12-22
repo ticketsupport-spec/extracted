@@ -56,9 +56,9 @@ require __DIR__ . '/../membership-manager-qr/includes/shortcodes.php';
 $html = $shortcodes['membership_registration'](array());
 expect(str_contains($html, '<option value="Couple" selected>Couple</option>'), 'Couple is selected by default');
 expect(str_contains($html, 'id="partner_fields" style="display:block;'), 'Partner fields are initially visible for the default Couple selection');
-expect(substr_count($html, '<option value="TG / NB">TG / NB</option>') === 2, 'TG / NB is available for the registrant and partner');
-expect(str_contains($html, '<option value="__mmgr_tg_nb__" data-tg-nb="1">TG / NB</option>'), 'Membership type includes TG / NB');
-expect(str_contains($html, 'TG / NB uses Single Female membership and event pricing.'), 'The pricing level is disclosed');
+expect(substr_count($html, '<option value="TG / CD">TG / CD</option>') === 2, 'TG / CD is available for the registrant and partner');
+expect(str_contains($html, '<option value="__mmgr_tg_nb__" data-tg-nb="1">TG / CD</option>'), 'Membership type includes TG / CD');
+expect(!str_contains($html, ' uses Single Female membership and event pricing.'), 'The pricing level note is hidden');
 
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $_POST = array(
@@ -67,26 +67,26 @@ $_POST = array(
     'sex' => 'Male', 'dob' => '1990-01-01', 'level' => '__mmgr_tg_nb__',
 );
 $html = $shortcodes['membership_registration'](array());
-expect(str_contains($html, 'Registration successful!'), 'TG / NB registration succeeds');
-expect($wpdb->inserted[0]['level'] === 'Single Female' && $wpdb->inserted[0]['sex'] === 'TG / NB', 'TG / NB registration stores the pricing level and category regardless of submitted sex');
+expect(str_contains($html, 'Registration successful!'), 'TG / CD registration succeeds');
+expect($wpdb->inserted[0]['level'] === 'Single Female' && $wpdb->inserted[0]['sex'] === 'TG / CD', 'TG / CD registration stores the pricing level and category regardless of submitted sex');
 
 $wpdb->levels = array('Single', 'Couple');
 $shortcodes['membership_registration'](array());
-expect($wpdb->inserted[1]['level'] === 'Single' && $wpdb->inserted[1]['sex'] === 'TG / NB', 'A generic Single level is supported');
+expect($wpdb->inserted[1]['level'] === 'Single' && $wpdb->inserted[1]['sex'] === 'TG / CD', 'A generic Single level is supported');
 
 $wpdb->levels = array('Single Male', 'Couple');
 $html = $shortcodes['membership_registration'](array());
-expect(str_contains($html, 'TG / NB registration is unavailable') && count($wpdb->inserted) === 2, 'No registration is saved without a compatible pricing level');
+expect(str_contains($html, 'TG / CD registration is unavailable') && count($wpdb->inserted) === 2, 'No registration is saved without a compatible pricing level');
 
 $_SERVER['REQUEST_METHOD'] = 'GET';
 $html = $shortcodes['membership_registration'](array());
 expect(!str_contains($html, '<option value="__mmgr_tg_nb__"'), 'The pricing alias is not offered without a compatible level');
-$wpdb->levels = array('Single Female', 'Couple', 'TG / NB');
+$wpdb->levels = array('Single Female', 'Couple', 'TG / CD');
 $html = $shortcodes['membership_registration'](array());
-expect(!str_contains($html, '<option value="__mmgr_tg_nb__"') && str_contains($html, '<option value="TG / NB" data-tg-nb="1">TG / NB</option>'), 'A configured TG / NB level is not duplicated');
+expect(!str_contains($html, '<option value="__mmgr_tg_nb__"') && str_contains($html, '<option value="TG / CD" data-tg-nb="1">TG / CD</option>'), 'A configured TG / CD level is not duplicated');
 $_SERVER['REQUEST_METHOD'] = 'POST';
-$_POST['level'] = 'TG / NB';
+$_POST['level'] = 'TG / CD';
 $shortcodes['membership_registration'](array());
-expect($wpdb->inserted[2]['level'] === 'TG / NB' && $wpdb->inserted[2]['sex'] === 'TG / NB', 'A configured TG / NB level retains its own pricing and category');
+expect($wpdb->inserted[2]['level'] === 'TG / CD' && $wpdb->inserted[2]['sex'] === 'TG / CD', 'A configured TG / CD level retains its own pricing and category');
 
 echo "\nResults: $passed passed, 0 failed\n";

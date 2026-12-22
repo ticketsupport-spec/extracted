@@ -562,7 +562,7 @@ expect(!mmgr_event_has_ticket_capacity($wpdb->events[0], $youth), 'Lowering limi
 $man = array_merge($unpaid, array('sex' => 'Male'));
 $other_man = array_merge($expired, array('sex' => 'Male'));
 $lady = array_merge($youth, array('level' => 'Single', 'sex' => 'Female'));
-$tg_nb = array_merge($youth, array('level' => 'Single', 'sex' => 'TG / NB'));
+$tg_nb = array_merge($youth, array('level' => 'Single', 'sex' => 'TG / CD'));
 $couple = $paid;
 $wpdb->members = array(7 => $man, 8 => $couple, 9 => $other_man, 10 => $lady);
 $wpdb->tickets = array(7 => array(5 => array()), 8 => array(5 => array()));
@@ -573,7 +573,7 @@ $limited = $wpdb->events[0];
 expect(!mmgr_event_has_ticket_capacity($limited, $other_man), 'A single-man ticket cap counts existing paid tickets');
 expect(mmgr_event_has_ticket_capacity($limited, $lady), 'A full single-men category does not close single-ladies sales');
 expect(mmgr_ticket_member_category($tg_nb) === 'single_ladies' && mmgr_event_has_ticket_capacity($limited, $tg_nb),
-    'TG / NB members share single-ladies ticket capacity');
+    'TG / CD members share single-ladies ticket capacity');
 expect(str_contains(mmgr_render_event_tickets_page($lady, 5), 'not reserved until staff confirms your ticket'), 'Limited event warns that payment instructions do not reserve a place');
 expect(!mmgr_event_has_ticket_capacity($limited, $couple), 'One couple ticket reaches a limit of one couple');
 expect(mmgr_event_has_ticket_capacity($limited, array_merge($other_man, array('vip' => 1))), 'VIP exemption also applies to category limits');
@@ -586,7 +586,7 @@ expect(str_contains($html, 'Max single men tickets sold at this time') && !str_c
 expect(mmgr_save_member_paid_tickets(10, array('5')), 'A different category can still receive a ticket');
 expect(str_contains(mmgr_render_buy_tickets_button($limited, $lady), 'YOU ARE GOING'), 'Existing ticket remains visible when its category fills');
 expect(!mmgr_event_has_ticket_capacity($limited, array_merge($lady, array('id' => 11))), 'Single-ladies limit is enforced');
-expect(!mmgr_event_has_ticket_capacity($limited, $tg_nb), 'TG / NB members count toward the single-ladies ticket limit');
+expect(!mmgr_event_has_ticket_capacity($limited, $tg_nb), 'TG / CD members count toward the single-ladies ticket limit');
 unset($wpdb->tickets[7][5]);
 expect(mmgr_event_has_ticket_capacity($limited, $other_man), 'Removing a ticket reopens its category');
 expect(mmgr_event_has_ticket_capacity(array_merge($limited, array('ticket_limit_couples' => 0)), $couple), 'Zero category limit is unlimited');

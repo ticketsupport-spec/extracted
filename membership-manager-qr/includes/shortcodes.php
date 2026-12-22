@@ -26,7 +26,7 @@ add_shortcode('membership_registration', function($atts){
         }
     }
     foreach ($levels as $lvl) {
-        if (in_array(strtolower(trim($lvl['level_name'])), array('tg / nb', 'tg/nb'), true)) {
+        if (in_array(strtolower(trim($lvl['level_name'])), array('tg / cd', 'tg/cd', 'tg / nb', 'tg/nb'), true)) {
             $has_tg_nb_level = true;
             break;
         }
@@ -46,8 +46,8 @@ add_shortcode('membership_registration', function($atts){
             $dob = sanitize_text_field(wp_unslash($_POST['dob']));
             $level = sanitize_text_field(wp_unslash($_POST['level']));
             $is_tg_nb_signup = $level === '__mmgr_tg_nb__';
-            $is_configured_tg_nb = $has_tg_nb_level && in_array(strtolower(trim($level)), array('tg / nb', 'tg/nb'), true);
-            $sex = ($is_tg_nb_signup || $is_configured_tg_nb) ? 'TG / NB' : sanitize_text_field(wp_unslash($_POST['sex']));
+            $is_configured_tg_nb = $has_tg_nb_level && in_array(strtolower(trim($level)), array('tg / cd', 'tg/cd', 'tg / nb', 'tg/nb'), true);
+            $sex = ($is_tg_nb_signup || $is_configured_tg_nb) ? 'TG / CD' : sanitize_text_field(wp_unslash($_POST['sex']));
             if ($is_tg_nb_signup && $tg_nb_level !== '' && !$has_tg_nb_level) {
                 $level = $tg_nb_level;
             }
@@ -74,7 +74,7 @@ add_shortcode('membership_registration', function($atts){
             }
 
             if ($is_tg_nb_signup && ($tg_nb_level === '' || $has_tg_nb_level)) {
-                echo '<div class="mmgr-error">TG / NB registration is unavailable. Please contact us for assistance.</div>';
+                echo '<div class="mmgr-error">TG / CD registration is unavailable. Please contact us for assistance.</div>';
             } elseif ($existing) {
                 mmgr_send_duplicate_registration_email($existing);
                 echo '<div class="mmgr-error">'
@@ -180,19 +180,17 @@ add_shortcode('membership_registration', function($atts){
                     }
                 }
                 ?>
-                <select name="level" id="mmgr_level" required onchange="document.getElementById('partner_fields').style.display=this.value.toLowerCase().indexOf('couple')!==-1?'block':'none'; var tgNb=this.options[this.selectedIndex].getAttribute('data-tg-nb')==='1'; var sex=document.getElementById('mmgr_registration_sex'); document.getElementById('mmgr_registration_sex_field').style.display=tgNb?'none':'block'; sex.required=!tgNb; if(tgNb) sex.value='TG / NB';">
+                <select name="level" id="mmgr_level" required onchange="document.getElementById('partner_fields').style.display=this.value.toLowerCase().indexOf('couple')!==-1?'block':'none'; var tgNb=this.options[this.selectedIndex].getAttribute('data-tg-nb')==='1'; var sex=document.getElementById('mmgr_registration_sex'); document.getElementById('mmgr_registration_sex_field').style.display=tgNb?'none':'block'; sex.required=!tgNb; if(tgNb) sex.value='TG / CD';">
                     <?php foreach($levels as $lvl) {
                         $is_couple_level = stripos($lvl['level_name'], 'couple') !== false;
-                        $is_tg_nb_level = in_array(strtolower(trim($lvl['level_name'])), array('tg / nb', 'tg/nb'), true);
-                        echo '<option value="' . esc_attr($lvl['level_name']) . '"' . ($is_couple_level ? ' selected' : '') . ($is_tg_nb_level ? ' data-tg-nb="1"' : '') . '>' . esc_html($lvl['level_name']) . '</option>';
+                        $is_tg_nb_level = in_array(strtolower(trim($lvl['level_name'])), array('tg / cd', 'tg/cd', 'tg / nb', 'tg/nb'), true);
+                        $level_label = $is_tg_nb_level ? 'TG / CD' : $lvl['level_name'];
+                        echo '<option value="' . esc_attr($lvl['level_name']) . '"' . ($is_couple_level ? ' selected' : '') . ($is_tg_nb_level ? ' data-tg-nb="1"' : '') . '>' . esc_html($level_label) . '</option>';
                     }
                     if ($tg_nb_level !== '' && !$has_tg_nb_level) {
-                        echo '<option value="__mmgr_tg_nb__" data-tg-nb="1">TG / NB</option>';
+                        echo '<option value="__mmgr_tg_nb__" data-tg-nb="1">TG / CD</option>';
                     } ?>
                 </select>
-                <?php if ($tg_nb_level !== '' && !$has_tg_nb_level): ?>
-                    <p>TG / NB uses <?php echo esc_html($tg_nb_level); ?> membership and event pricing.</p>
-                <?php endif; ?>
             </div>
             
             <div class="mmgr-field">
@@ -211,7 +209,7 @@ add_shortcode('membership_registration', function($atts){
                     <option value="">Select</option>
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
-                    <option value="TG / NB">TG / NB</option>
+                    <option value="TG / CD">TG / CD</option>
                     <option value="Non-binary">Non-binary</option>
                     <option value="Undisclosed">Prefer not to say</option>
                 </select>
@@ -238,7 +236,7 @@ add_shortcode('membership_registration', function($atts){
                         <option value="">Select</option>
                         <option value="Male">Male</option>
                         <option value="Female">Female</option>
-                        <option value="TG / NB">TG / NB</option>
+                        <option value="TG / CD">TG / CD</option>
                         <option value="Non-binary">Non-binary</option>
                         <option value="Undisclosed">Prefer not to say</option>
                     </select>
