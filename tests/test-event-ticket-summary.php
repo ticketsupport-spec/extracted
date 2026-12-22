@@ -71,6 +71,7 @@ expect(mmgr_get_event_ticket_sales_summaries() === array(), 'No paid tickets giv
 $wpdb->groups = array(
     array('event_id' => 5, 'level' => 'Single', 'sex' => 'Male', 'ticket_count' => '3'),
     array('event_id' => 5, 'level' => 'Single', 'sex' => 'Female', 'ticket_count' => '2'),
+    array('event_id' => 5, 'level' => 'Single', 'sex' => 'TG / NB', 'ticket_count' => '2'),
     array('event_id' => 5, 'level' => 'Couple', 'sex' => 'Male', 'ticket_count' => '4'),
     array('event_id' => 5, 'level' => ' COUPLES ', 'sex' => 'Female', 'ticket_count' => '1'),
     array('event_id' => 5, 'level' => 'Single Male', 'sex' => '', 'ticket_count' => '1'),
@@ -80,7 +81,7 @@ $wpdb->groups = array(
     array('event_id' => 6, 'level' => 'Couple', 'sex' => '', 'ticket_count' => '1'),
 );
 $summaries = mmgr_get_event_ticket_sales_summaries();
-expect($summaries[5] === array('total' => 19, 'single_men' => 4, 'single_ladies' => 3, 'couples' => 5, 'other' => 2), 'Couples count twice in the total and once in their own category');
+expect($summaries[5] === array('total' => 21, 'single_men' => 4, 'single_ladies' => 5, 'couples' => 5, 'other' => 2), 'TG / NB tickets share the single-ladies category and couples count twice in the total');
 expect($summaries[6]['total'] === 2 && $summaries[6]['couples'] === 1, 'Events have independent summaries');
 expect(!isset($summaries[7]), 'Events without paid tickets have no sales');
 
@@ -114,10 +115,10 @@ expect($wpdb->summary_queries === $queries_before + 1, 'Admin listing loads summ
 expect(str_contains($html, '<th>Tickets Sold</th>'), 'Admin events list has a ticket sales column');
 expect(str_contains($html, 'name="ticket_limit"') && str_contains($html, 'Couples use two places'),
     'Admin event editor exposes a people-based capacity setting');
-expect(str_contains($html, 'Total: 19') && str_contains($html, 'Single men: 4') && str_contains($html, 'Single ladies: 3') && str_contains($html, 'Couples: 5'), 'Admin shows total and all requested categories');
+expect(str_contains($html, 'Total: 21') && str_contains($html, 'Single men: 4') && str_contains($html, 'Single ladies: 5') && str_contains($html, 'Couples: 5'), 'Admin shows total and all requested categories');
 expect(str_contains($html, 'Other / unspecified: 2'), 'Unclassified tickets remain visible in the breakdown');
 expect(str_contains($html, 'Total: 0') && str_contains($html, 'Single men: 0') && str_contains($html, 'Single ladies: 0') && str_contains($html, 'Couples: 0'), 'Events without sales show zeros even when ticket sales are disabled');
-expect(str_contains($html, 'A total of 19 people are coming.'), 'Shows the total number of attendees with couples counted twice');
+expect(str_contains($html, 'A total of 21 people are coming.'), 'Shows the total number of attendees with couples counted twice');
 expect(str_contains($html, 'Party &lt;test&gt;') && !str_contains($html, 'Party <test>'), 'Event names remain escaped');
 expect($wpdb->roster_queries === 1, 'Admin loads all attendee lists in one query');
 expect(str_contains($html, 'data-dialog="mmgr-attendees-5"') && str_contains($html, '<dialog id="mmgr-attendees-5"'), 'Event button opens its own attendee dialog');
