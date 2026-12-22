@@ -12,22 +12,45 @@ add_shortcode('membership_registration', function($atts){
     $reg_logo_id = intval(get_option('mmgr_registration_logo_id', 0));
     $reg_logo_url = $reg_logo_id ? wp_get_attachment_url($reg_logo_id) : '';
     $reg_blurb = get_option('mmgr_registration_blurb', '');
+
+    global $wpdb;
+    $levels = $wpdb->get_results("SELECT level_name FROM {$wpdb->prefix}membership_levels ORDER BY id", ARRAY_A);
+    $tg_nb_level = '';
+    $has_tg_nb_level = false;
+    foreach (array('single female', 'female', 'single') as $candidate) {
+        foreach ($levels as $lvl) {
+            if (strtolower(trim($lvl['level_name'])) === $candidate) {
+                $tg_nb_level = $lvl['level_name'];
+                break 2;
+            }
+        }
+    }
+    foreach ($levels as $lvl) {
+        if (in_array(strtolower(trim($lvl['level_name'])), array('tg / nb', 'tg/nb'), true)) {
+            $has_tg_nb_level = true;
+            break;
+        }
+    }
     
     // Process form submission
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mmgr_register'])) {
         if (!isset($_POST['reg_nonce']) || !wp_verify_nonce($_POST['reg_nonce'], 'mmgr_register')) {
             echo '<div class="mmgr-error">Security check failed.</div>';
         } else {
-            global $wpdb;
             $tbl = $wpdb->prefix . 'memberships';
             
             $first_name = sanitize_text_field(wp_unslash($_POST['first_name']));
             $last_name = sanitize_text_field(wp_unslash($_POST['last_name']));
             $email = sanitize_email($_POST['email']);
             $phone = sanitize_text_field(wp_unslash($_POST['phone']));
-            $sex = sanitize_text_field(wp_unslash($_POST['sex']));
             $dob = sanitize_text_field(wp_unslash($_POST['dob']));
             $level = sanitize_text_field(wp_unslash($_POST['level']));
+            $is_tg_nb_signup = $level === '__mmgr_tg_nb__';
+            $is_configured_tg_nb = $has_tg_nb_level && in_array(strtolower(trim($level)), array('tg / nb', 'tg/nb'), true);
+            $sex = ($is_tg_nb_signup || $is_configured_tg_nb) ? 'TG / NB' : sanitize_text_field(wp_unslash($_POST['sex']));
+            if ($is_tg_nb_signup && $tg_nb_level !== '' && !$has_tg_nb_level) {
+                $level = $tg_nb_level;
+            }
             $newsletter = isset($_POST['newsletter']) ? 1 : 0;
             
             $partner_first_name = isset($_POST['partner_first_name']) ? sanitize_text_field(wp_unslash($_POST['partner_first_name'])) : '';
@@ -50,7 +73,9 @@ add_shortcode('membership_registration', function($atts){
                 ), ARRAY_A);
             }
 
-            if ($existing) {
+            if ($is_tg_nb_signup && ($tg_nb_level === '' || $has_tg_nb_level)) {
+                echo '<div class="mmgr-error">TG / NB registration is unavailable. Please contact us for assistance.</div>';
+            } elseif ($existing) {
                 mmgr_send_duplicate_registration_email($existing);
                 echo '<div class="mmgr-error">'
                    . 'An account already exists with that email address or phone number. '
@@ -147,8 +172,6 @@ add_shortcode('membership_registration', function($atts){
             <div class="mmgr-field">
                 <label>Membership Type *</label>
                 <?php
-                global $wpdb;
-                $levels = $wpdb->get_results("SELECT level_name FROM {$wpdb->prefix}membership_levels ORDER BY id", ARRAY_A);
                 $couple_selected = false;
                 foreach ($levels as $lvl) {
                     if (stripos($lvl['level_name'], 'couple') !== false) {
@@ -157,12 +180,19 @@ add_shortcode('membership_registration', function($atts){
                     }
                 }
                 ?>
-                <select name="level" id="mmgr_level" required onchange="document.getElementById('partner_fields').style.display=this.value.toLowerCase().indexOf('couple')!==-1?'block':'none';">
+                <select name="level" id="mmgr_level" required onchange="document.getElementById('partner_fields').style.display=this.value.toLowerCase().indexOf('couple')!==-1?'block':'none'; var tgNb=this.options[this.selectedIndex].getAttribute('data-tg-nb')==='1'; var sex=document.getElementById('mmgr_registration_sex'); document.getElementById('mmgr_registration_sex_field').style.display=tgNb?'none':'block'; sex.required=!tgNb; if(tgNb) sex.value='TG / NB';">
                     <?php foreach($levels as $lvl) {
                         $is_couple_level = stripos($lvl['level_name'], 'couple') !== false;
-                        echo '<option value="' . esc_attr($lvl['level_name']) . '"' . ($is_couple_level ? ' selected' : '') . '>' . esc_html($lvl['level_name']) . '</option>';
+                        $is_tg_nb_level = in_array(strtolower(trim($lvl['level_name'])), array('tg / nb', 'tg/nb'), true);
+                        echo '<option value="' . esc_attr($lvl['level_name']) . '"' . ($is_couple_level ? ' selected' : '') . ($is_tg_nb_level ? ' data-tg-nb="1"' : '') . '>' . esc_html($lvl['level_name']) . '</option>';
+                    }
+                    if ($tg_nb_level !== '' && !$has_tg_nb_level) {
+                        echo '<option value="__mmgr_tg_nb__" data-tg-nb="1">TG / NB</option>';
                     } ?>
                 </select>
+                <?php if ($tg_nb_level !== '' && !$has_tg_nb_level): ?>
+                    <p>TG / NB uses <?php echo esc_html($tg_nb_level); ?> membership and event pricing.</p>
+                <?php endif; ?>
             </div>
             
             <div class="mmgr-field">
@@ -175,9 +205,9 @@ add_shortcode('membership_registration', function($atts){
                 <input type="text" name="last_name" required>
             </div>
             
-            <div class="mmgr-field">
+            <div class="mmgr-field" id="mmgr_registration_sex_field">
                 <label>Sex *</label>
-                <select name="sex" required>
+                <select name="sex" id="mmgr_registration_sex" required>
                     <option value="">Select</option>
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
@@ -328,6 +358,7 @@ if (!empty($coc_content)): ?>
             });
         })();
         </script>
+        <script>document.getElementById('mmgr_level').onchange();</script>
     </div>
     <?php
     return ob_get_clean();
