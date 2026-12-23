@@ -610,6 +610,7 @@ function mmgr_render_event_tickets_page($member, $event_id) {
             <div class="mmgr-portal-card"><p><?php echo esc_html(mmgr_event_ticket_sold_out_message($capacity_reason)); ?></p></div>
         <?php else:
             $calc = mmgr_calculate_event_ticket_total($event, $member);
+            ob_start();
         ?>
             <div class="mmgr-portal-card mmgr-event-tickets" style="background:#fff;border:2px solid #9b51e0;border-radius:8px;overflow:hidden;">
                 <?php if (!empty($event['image_url'])): ?>
@@ -640,6 +641,7 @@ function mmgr_render_event_tickets_page($member, $event_id) {
                     <?php endif; ?>
                 </div>
             </div>
+            <?php $event_info_html = ob_get_clean(); ?>
 
             <div class="mmgr-portal-card" style="margin-top:20px;">
                 <h3 style="margin-top:0;">🧾 Your Ticket Total</h3>
@@ -682,7 +684,7 @@ function mmgr_render_event_tickets_page($member, $event_id) {
                     <h3 style="margin-top:0;">💳 How to Buy</h3>
                     <?php if (!empty($event['ticket_limit']) || !empty($event['ticket_limit_single_men']) ||
                         !empty($event['ticket_limit_single_ladies']) || !empty($event['ticket_limit_couples'])): ?>
-                        <p>Availability is not reserved until staff confirms your ticket. Please check with staff before sending payment.</p>
+                        <p><?php echo esc_html(mmgr_get_ticket_availability_notice()); ?></p>
                     <?php endif; ?>
                     <?php if (empty($event['ticket_pay_cash']) && empty($event['ticket_pay_etransfer'])): ?>
                         <p>Please contact us to arrange payment for your ticket.</p>
@@ -714,6 +716,8 @@ function mmgr_render_event_tickets_page($member, $event_id) {
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
+
+            <div style="margin-top:20px;"><?php echo $event_info_html; ?></div>
         <?php endif; ?>
     </div>
     <?php

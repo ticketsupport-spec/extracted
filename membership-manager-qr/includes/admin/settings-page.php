@@ -168,6 +168,15 @@ function mmgr_settings_admin() {
         }
     }
 
+    if (isset($_POST['mmgr_save_ticket_notice'])) {
+        if (!current_user_can('manage_options') || !isset($_POST['mmgr_ticket_notice_nonce']) || !wp_verify_nonce($_POST['mmgr_ticket_notice_nonce'], 'mmgr_ticket_notice')) {
+            echo '<div class="notice notice-error"><p>Ticket notice was not saved. Please reload and try again.</p></div>';
+        } else {
+            update_option('mmgr_ticket_availability_notice', sanitize_textarea_field(wp_unslash($_POST['mmgr_ticket_availability_notice'] ?? '')));
+            echo '<div class="notice notice-success"><p>Ticket notice saved successfully!</p></div>';
+        }
+    }
+
     if (isset($_POST['mmgr_save_ticket_images'])) {
         if (!current_user_can('manage_options') || !isset($_POST['mmgr_ticket_images_nonce']) || !wp_verify_nonce($_POST['mmgr_ticket_images_nonce'], 'mmgr_ticket_images')) {
             echo '<div class="notice notice-error"><p>Ticket artwork was not saved. Please reload and try again.</p></div>';
@@ -617,6 +626,22 @@ function mmgr_settings_admin() {
             <p><button type="submit" name="mmgr_save_settings" class="button button-primary button-large">💾 Save Settings</button></p>
         </form>
         
+        <hr>
+        <h2>Ticket Sales Notice</h2>
+        <form method="post">
+            <?php wp_nonce_field('mmgr_ticket_notice', 'mmgr_ticket_notice_nonce'); ?>
+            <table class="form-table">
+                <tr>
+                    <th><label for="mmgr_ticket_availability_notice">Availability Notice</label></th>
+                    <td>
+                        <textarea name="mmgr_ticket_availability_notice" id="mmgr_ticket_availability_notice" class="large-text" rows="3"><?php echo esc_textarea(mmgr_get_ticket_availability_notice()); ?></textarea>
+                        <p class="description">Shown under "How to Buy" on limited-ticket events. Clear the field to restore the default wording.</p>
+                    </td>
+                </tr>
+            </table>
+            <p><button type="submit" name="mmgr_save_ticket_notice" class="button button-primary">Save Ticket Notice</button></p>
+        </form>
+
         <hr>
         <h2>Dashboard Ticket Artwork</h2>
         <p>Customize the top and bottom of paid upcoming-event tickets on the member dashboard. Couples show ADMIT TWO; other accounts show ADMIT ONE. Without artwork, a ticket-style edge is used. Use wide images; each scales to the ticket width without cropping.</p>
