@@ -27,6 +27,11 @@ function home_url($path) { return 'https://example.com' . $path; }
 function mmgr_get_default_email_template() { return ''; }
 function mmgr_get_default_email_footer() { return ''; }
 function mmgr_get_default_welcome_pm() { return ''; }
+function mmgr_set_database_timezone() { return true; }
+function wp_unslash($value) { return $value; }
+function sanitize_textarea_field($value) { return trim(strip_tags($value)); }
+function mmgr_get_ticket_availability_notice() { return get_option('mmgr_ticket_availability_notice', 'Default availability'); }
+function mmgr_get_ticket_price_notice() { return get_option('mmgr_ticket_price_notice', 'Default price notice'); }
 
 require __DIR__ . '/../membership-manager-qr/includes/admin/settings-page.php';
 
@@ -87,5 +92,26 @@ expect(str_contains(render_settings(), 'time zone was not saved') && $options ==
 $_POST['mmgr_timezone_nonce'] = 'valid';
 $can_manage = false;
 expect(str_contains(render_settings(), 'time zone was not saved') && $options === $saved, 'Non-admin cannot change site time zone');
+
+$can_manage = true;
+$_POST = array(
+    'mmgr_save_ticket_notice' => 1,
+    'mmgr_ticket_notice_nonce' => 'valid',
+    'mmgr_ticket_availability_notice' => 'Availability notice',
+    'mmgr_ticket_price_notice' => "Custom <b>price</b> notice",
+);
+$html = render_settings();
+expect($options['mmgr_ticket_price_notice'] === 'Custom price notice' &&
+    $options['mmgr_ticket_availability_notice'] === 'Availability notice' &&
+    str_contains($html, '>Custom price notice</textarea>'), 'Admin saves and sees the sanitized price notice independently');
+$saved = $options;
+$_POST['mmgr_ticket_price_notice'] = 'Unauthorized change';
+$_POST['mmgr_ticket_notice_nonce'] = 'invalid';
+expect(str_contains(render_settings(), 'Ticket notice was not saved') && $options === $saved,
+    'Invalid nonce cannot change ticket notices');
+$_POST['mmgr_ticket_notice_nonce'] = 'valid';
+$can_manage = false;
+expect(str_contains(render_settings(), 'Ticket notice was not saved') && $options === $saved,
+    'Non-admin cannot change ticket notices');
 
 echo "\nResults: $passed passed, 0 failed\n";

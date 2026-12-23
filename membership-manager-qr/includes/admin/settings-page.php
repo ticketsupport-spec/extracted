@@ -173,6 +173,9 @@ function mmgr_settings_admin() {
             echo '<div class="notice notice-error"><p>Ticket notice was not saved. Please reload and try again.</p></div>';
         } else {
             update_option('mmgr_ticket_availability_notice', sanitize_textarea_field(wp_unslash($_POST['mmgr_ticket_availability_notice'] ?? '')));
+            if (isset($_POST['mmgr_ticket_price_notice'])) {
+                update_option('mmgr_ticket_price_notice', sanitize_textarea_field(wp_unslash($_POST['mmgr_ticket_price_notice'])));
+            }
             echo '<div class="notice notice-success"><p>Ticket notice saved successfully!</p></div>';
         }
     }
@@ -636,6 +639,13 @@ function mmgr_settings_admin() {
                     <td>
                         <textarea name="mmgr_ticket_availability_notice" id="mmgr_ticket_availability_notice" class="large-text" rows="3"><?php echo esc_textarea(mmgr_get_ticket_availability_notice()); ?></textarea>
                         <p class="description">Shown under "How to Buy" on limited-ticket events. Clear the field to restore the default wording.</p>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="mmgr_ticket_price_notice">Ticket Total Price Notice</label></th>
+                    <td>
+                        <textarea name="mmgr_ticket_price_notice" id="mmgr_ticket_price_notice" class="large-text" rows="3"><?php echo esc_textarea(mmgr_get_ticket_price_notice()); ?></textarea>
+                        <p class="description">Shown under "Your Ticket Total" for events with a scheduled price increase. Clear the field to restore the default wording.</p>
                     </td>
                 </tr>
             </table>

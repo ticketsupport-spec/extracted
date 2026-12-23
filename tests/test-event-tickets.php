@@ -313,7 +313,20 @@ $wpdb->events = array($raised);
 $raised_html = mmgr_render_event_tickets_page($unpaid, 5);
 expect(str_contains($raised_html, '$182.50') && str_contains($raised_html, 'America/Toronto') &&
     str_contains($raised_html, 'not reserved until staff confirms'), 'Ticket page shows the current price, cutoff time zone and reservation notice');
+$options['mmgr_ticket_price_notice'] = "Custom price notice\n<script>unsafe</script>";
+$raised_html = mmgr_render_event_tickets_page($unpaid, 5);
+expect(str_contains($raised_html, 'Ticket prices increase by $12.50') &&
+    str_contains($raised_html, 'Custom price notice<br') && str_contains($raised_html, '&lt;script&gt;unsafe&lt;/script&gt;') &&
+    !str_contains($raised_html, 'The price shown is current'), 'Custom price notice is escaped and preserves the price increase details');
+expect(!str_contains(mmgr_render_event_tickets_page($unpaid, 6), 'Custom price notice'),
+    'Price notice is not shown when tickets are unavailable');
+$options['mmgr_ticket_price_notice'] = '  ';
+expect(str_contains(mmgr_render_event_tickets_page($unpaid, 5), 'The price shown is current and is not reserved'),
+    'Blank price notice restores the default wording');
+unset($options['mmgr_ticket_price_notice']);
 $wpdb->events = array($event, $plain_event);
+expect(!str_contains(mmgr_render_event_tickets_page($unpaid, 5), 'The price shown is current'),
+    'Price notice is not shown without a scheduled price increase');
 
 // Paid membership detection
 expect(!mmgr_member_has_paid_membership($unpaid), 'Unpaid member has no paid membership');
