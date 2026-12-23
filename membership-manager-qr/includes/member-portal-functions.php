@@ -465,6 +465,12 @@ function mmgr_member_has_paid_event_ticket($member_id, $event_id) {
 /**
  * Paid ticket sales by event, counting each couple as two admissions.
  */
+function mmgr_get_ticket_availability_notice() {
+    $default = 'Availability is not reserved until staff confirms your ticket. Please check with staff before sending payment.';
+    $notice = trim((string) get_option('mmgr_ticket_availability_notice', ''));
+    return $notice !== '' ? $notice : $default;
+}
+
 function mmgr_ticket_member_category($member) {
     $level = strtolower(trim($member['level'] ?? ''));
     $sex = strtolower(trim($member['sex'] ?? ''));
