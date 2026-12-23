@@ -674,7 +674,7 @@ function mmgr_render_event_tickets_page($member, $event_id) {
                     <?php if (!empty($event['ticket_price_increase_at'])): ?>
                         <p>Ticket prices increase by <?php echo esc_html($money($event['ticket_price_increase'])); ?> at
                             <?php echo esc_html(str_replace('T', ' ', mmgr_ticket_cutoff_local($event['ticket_price_increase_at'])) . ' ' . wp_timezone_string()); ?>.
-                            The price shown is current and is not reserved until staff confirms your ticket.</p>
+                            <?php echo nl2br(esc_html(mmgr_get_ticket_price_notice())); ?></p>
                     <?php endif; ?>
                 <?php endif; ?>
             </div>

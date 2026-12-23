@@ -471,6 +471,12 @@ function mmgr_get_ticket_availability_notice() {
     return $notice !== '' ? $notice : $default;
 }
 
+function mmgr_get_ticket_price_notice() {
+    $default = 'The price shown is current and is not reserved until staff confirms your ticket.';
+    $notice = trim((string) get_option('mmgr_ticket_price_notice', ''));
+    return $notice !== '' ? $notice : $default;
+}
+
 function mmgr_ticket_member_category($member) {
     $level = strtolower(trim($member['level'] ?? ''));
     $sex = strtolower(trim($member['sex'] ?? ''));
