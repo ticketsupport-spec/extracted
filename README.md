@@ -27,9 +27,9 @@ mark outgoing admin messages or member-to-member messages read.
 
 ## Paid event tickets
 
-In **Memberships → Edit Member**, use **Paid Event Tickets** to check events
-after receiving payment, then save the member. Uncheck an event to remove its
-paid ticket. Upcoming active events with ticket sales enabled are available;
+In **Memberships → Edit Member**, use **Event Tickets** to assign paid,
+complimentary or reserved tickets, then save the member. Uncheck an event to
+remove its paid or complimentary ticket. Upcoming active events with ticket sales enabled are available;
 already-assigned tickets remain editable even if ticket sales are turned off.
 Past and inactive event records are retained.
 
@@ -48,7 +48,7 @@ Removing a paid ticket does not remove the member's RSVP.
 
 In **Upcoming Events & Advertising → Edit Event**, set **Ticket Limit (People)**.
 Use `0` for unlimited availability. Each couple uses two places; other tickets
-use one. Both paid and complimentary tickets count, but Going RSVPs alone do not.
+use one. Paid, complimentary and reserved tickets count, but Going RSVPs alone do not.
 At the limit, **BUY TICKETS** becomes a non-clickable **SOLD OUT** on the member
 dashboard and Events page. A couple also sees SOLD OUT when only one place is
 left. Direct ticket-page links hide payment instructions when sold out. Admin
@@ -71,6 +71,22 @@ the Events listing, or the Buy Tickets/payment page. Removing the member's paid
 ticket hides the note, even if their membership is paid or they remain Going.
 Leave the field blank to show no note.
 
+### Cash-at-door reservations
+
+In **Memberships → Edit Member**, check the event, select **Reserve — cash due
+at door**, and save. The reservation holds a place and snapshots the current
+ticket price; it is not recorded as revenue. The member's ticket shows the
+amount due and the event's editable **RESERVED TICKET HOLDER NOTE**. New events
+use the default cash-at-door and no-show message; existing events use it until
+the note is changed.
+
+Administrators see a red payment-due popup during member check-in, including
+unpaid reservations for past events. An unpaid reservation cannot be admitted
+using the event-ticket scanner until payment is recorded. After collecting cash,
+open the member's account, check **Record cash payment**, and save. This records
+the reserved amount as a sale, even after the event. An outstanding reservation
+cannot be removed, and its event cannot be deleted, until it is settled.
+
 ### Admin sales and complimentary access
 
 **Memberships → Add / Edit Member** records newly paid memberships (including
@@ -86,8 +102,8 @@ to the last day of the destination month when needed. It replaces current dates
 rather than extending an existing term. Ordinary saves retain COMP status.
 For an event, check its ticket and select **COMP — free ticket** before saving.
 It grants the same admission and Going RSVP as a paid ticket, without charging.
-Existing tickets retain their paid/COMP status; revoke and reassign deliberately
-if a different grant is required.
+Existing paid/COMP tickets retain their status; revoke and reassign deliberately
+if a different grant is required. Reserved tickets are settled as described above.
 
 The member's **Account transaction log** and **Accounting**
 (`admin.php?page=membership_logs`) clearly show **COMP'D TICKET** /

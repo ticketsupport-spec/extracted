@@ -22,6 +22,7 @@ function wp_editor($content, $id, $settings) {}
 function checked($value, $expected) {}
 function wp_timezone_string() { return 'America/Los_Angeles'; }
 function mmgr_get_daily_fee($level) { return 5; }
+function mmgr_default_reserved_ticket_note() { return 'Reserved ticket note'; }
 function mmgr_get_member_today_event_ticket_statuses($id) { return array(); }
 function mmgr_get_event_ticket_sales_summaries() { return array(); }
 function mmgr_ticket_member_category($member) { return 'other'; }
@@ -53,7 +54,7 @@ class ScanDatabase {
         $this->db->exec("CREATE TABLE wp_membership_levels (level_name TEXT, price NUMERIC)");
         $this->db->exec("CREATE TABLE wp_membership_events (id INTEGER, event_name TEXT, event_date TEXT, active INTEGER, tickets_enabled INTEGER, sort_order INTEGER)");
         $this->db->exec("CREATE TABLE wp_membership_event_rsvps (event_id INTEGER, member_id INTEGER)");
-        $this->db->exec("CREATE TABLE wp_membership_member_event_tickets (id INTEGER, event_id INTEGER, member_id INTEGER, vip_grant INTEGER, created_at TEXT)");
+        $this->db->exec("CREATE TABLE wp_membership_member_event_tickets (id INTEGER, event_id INTEGER, member_id INTEGER, vip_grant INTEGER, created_at TEXT, reserved_amount NUMERIC DEFAULT NULL)");
         $this->db->exec("CREATE TABLE wp_membership_bio_field_values (member_id INTEGER, field_id INTEGER, field_value TEXT)");
         $this->db->exec("CREATE TABLE wp_membership_bio_fields (id INTEGER, active INTEGER, field_name TEXT, sort_order INTEGER)");
         $this->db->exec("INSERT INTO wp_memberships (id, member_code, name, first_name, last_name, level, vip, banned, paid) VALUES
@@ -175,7 +176,7 @@ $wpdb->db->exec("INSERT INTO wp_memberships (id, member_code, name, first_name, 
     (8, 'heidi', 'Heidi', 'Heidi', 'Single', 0, 0, 1),
     (9, 'ivan', 'Ivan', 'Ivan', 'Single', 0, 0, 1),
     (10, 'judy', 'Judy', 'Judy', 'Single', 0, 0, 1)");
-$wpdb->db->exec("INSERT INTO wp_membership_member_event_tickets VALUES
+$wpdb->db->exec("INSERT INTO wp_membership_member_event_tickets (id,event_id,member_id,vip_grant,created_at) VALUES
     (1,1,6,0,'2026-03-01 10:00:00'), (2,1,7,0,'2026-03-01 10:00:00'),
     (3,1,8,0,'2026-03-01 10:00:00'), (4,1,9,0,'2026-03-01 10:00:00'),
     (5,1,10,0,'2026-03-01 10:00:00'), (6,3,6,0,'2026-03-01 10:00:00'),
@@ -191,8 +192,19 @@ $can_manage_options = false;
 expect(!event_ticket_scan('frank', 1)->success && (int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins') === 0,
     'Unauthenticated requests cannot admit event tickets');
 $can_manage_options = true;
+$wpdb->db->exec("INSERT INTO wp_membership_member_event_tickets (id,event_id,member_id,vip_grant,created_at,reserved_amount)
+    VALUES (20,2,2,0,'2026-03-01 10:00:00',35.00)");
+$repeat_scan = scan('bob');
+expect(!$repeat_scan->success && (float) $repeat_scan->data['unpaid_reservations'][0]['reserved_amount'] === 35.0,
+    'An already-checked-in member still shows an outstanding reservation');
 expect(!event_ticket_scan('frank', 1, 'invalid')->success && (int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins') === 0,
     'Invalid request nonces cannot admit event tickets');
+$wpdb->db->exec("UPDATE wp_membership_member_event_tickets SET reserved_amount = 25.50 WHERE id = 1");
+$unpaid_scan = event_ticket_scan('frank', 1);
+expect(!$unpaid_scan->success && (float) $unpaid_scan->data['unpaid_reservations'][0]['reserved_amount'] === 25.5 &&
+    (int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins') === 0,
+    'An unpaid reservation reports the amount and cannot be admitted as a paid ticket');
+$wpdb->db->exec("UPDATE wp_membership_member_event_tickets SET reserved_amount = NULL WHERE id = 1");
 $first_admission = event_ticket_scan('frank', 1);
 expect($first_admission->success, 'A valid ticket is admitted and recorded for its event');
 expect((int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins WHERE ticket_id = 1 AND event_id = 1 AND member_id = 6') === 1,
@@ -240,7 +252,7 @@ $wpdb->db->exec("INSERT INTO wp_membership_events VALUES
     (4, 'Old event', '2020-05-04', 0, 0, 0),
     (5, 'Old same-day event', '2020-05-04', 0, 0, 0),
     (6, 'Old next-day event', '2020-05-05', 0, 0, 0)");
-$wpdb->db->exec("INSERT INTO wp_membership_member_event_tickets VALUES
+$wpdb->db->exec("INSERT INTO wp_membership_member_event_tickets (id,event_id,member_id,vip_grant,created_at) VALUES
     (8,4,6,0,'2020-05-01 10:00:00'), (9,5,6,0,'2020-05-01 10:00:00'),
     (10,6,6,0,'2020-05-01 10:00:00'), (11,4,7,0,'2020-05-01 10:00:00'),
     (12,4,8,0,'2020-05-01 10:00:00')");

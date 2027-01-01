@@ -29,6 +29,7 @@ class Element {
     addEventListener(name, handler) { this.listeners[name] = handler; }
     focus() { this.focused = true; }
     close() { this.open = false; }
+    showModal() { this.open = true; }
     querySelectorAll() {
         return this.children.flatMap(child => [
             ...(['button', 'textarea'].includes(child.tag) ? [child] : []),
@@ -45,7 +46,8 @@ dialog.append(container, status);
 const elements = {
     'mmgr-admin-notes-dialog': dialog,
     'mmgr-admin-notes-text': container,
-    'mmgr-admin-notes-status': status
+    'mmgr-admin-notes-status': status,
+    'mmgr-admin-notes-title': new Element('h2')
 };
 const requests = [];
 let confirmDelete = true;
@@ -86,6 +88,12 @@ function parts(index = 0) {
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 (async () => {
+    context.mmgrShowCheckinNotices({ member_name: 'Member', unpaid_reservations: [
+        { event_name: '<event>', event_date: '2028-01-01', reserved_amount: '25.50' }
+    ] });
+    expect(dialog.open && container.children[0].textContent ===
+        'RESERVED TICKET PAYMENT DUE — <event> (2028-01-01): $25.50' &&
+        container.children[0].style.cssText.includes('color:#b00000'), 'Unpaid reservations open a red, text-only warning with the event and amount');
     render();
     expect(container.children.length === 2, 'Each note has its own controls');
     let p = parts();

@@ -178,11 +178,14 @@ class AccountDatabase {
                 $sync = str_contains($query, 'SELECT e.*');
                 preg_match('/AND e.id = (\d+)/', $query, $event_match);
                 if ((!$sync || !isset($event_match[1]) || $event['id'] == $event_match[1]) &&
-                    ($sync || $event['active']) && $event['event_date'] >= substr(current_time('mysql'), 0, 10) &&
-                    ($sync || $event['tickets_enabled'] || isset($this->tickets[$id][$event['id']]))) {
+                    (($event['event_date'] >= substr(current_time('mysql'), 0, 10) &&
+                    ($sync || $event['active']) &&
+                    ($sync || $event['tickets_enabled'] || isset($this->tickets[$id][$event['id']]))) ||
+                    (!$sync && isset($this->tickets[$id][$event['id']]['reserved_amount'])))) {
                     $rows[] = array_merge($event, array(
                         'paid_ticket_id' => $this->tickets[$id][$event['id']]['id'] ?? null,
                         'vip_grant' => $this->tickets[$id][$event['id']]['vip_grant'] ?? 0,
+                        'reserved_amount' => $this->tickets[$id][$event['id']]['reserved_amount'] ?? null,
                     ));
                 }
             }
@@ -224,6 +227,20 @@ class AccountDatabase {
     }
     public function update($table, $data, $where) {
         if ($this->fail === 'member') { return false; }
+        if ($table === 'wp_membership_member_event_tickets') {
+            if ($this->fail === 'ticket_update') { return false; }
+            foreach ($this->tickets as &$tickets) {
+                foreach ($tickets as &$ticket) {
+                    if ((isset($where['id']) && $ticket['id'] == $where['id']) ||
+                        (isset($where['member_id'], $where['event_id']) &&
+                         $ticket['member_id'] == $where['member_id'] && $ticket['event_id'] == $where['event_id'])) {
+                        $ticket = array_merge($ticket, $data);
+                        return 1;
+                    }
+                }
+            }
+            return 0;
+        }
         if ($table === 'wp_membership_events') {
             $this->events[$where['id']] = array_merge($this->events[$where['id']], $data);
             return 1;
@@ -763,4 +780,36 @@ foreach (array('paid', 'comp') as $method) {
         return str_contains($query, 'SUM(CASE') && str_ends_with($query, 'FOR UPDATE');
     }), 'Capacity assignments use a current locking read, not a stale transaction snapshot');
 }
+$wpdb = new AccountDatabase();
+account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('5'),
+    'ticket_methods' => array(5 => 'reserved')));
+expect((float) $wpdb->tickets[7][5]['reserved_amount'] === 20.0 &&
+    $wpdb->ledger[0]['activity'] === 'ticket_reservation' && mmgr_account_revenue('2028-01-31') === 0.0,
+    'Reservation holds the current price without recording revenue');
+expect(isset($wpdb->rsvps[7][5]), 'Reservation also records Going');
+$wpdb->events[5]['event_date'] = '2027-01-01';
+$html = account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array()));
+expect(isset($wpdb->tickets[7][5]['reserved_amount']) && count($wpdb->ledger) === 1,
+    'An overdue reservation cannot be removed without payment');
+$wpdb->events[5]['ticket_prices'] = '{"Single":99}';
+$wpdb->fail = 'ledger';
+account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('5'),
+    'ticket_settle' => array(5 => '1')));
+expect((float) $wpdb->tickets[7][5]['reserved_amount'] === 20.0 && count($wpdb->ledger) === 1,
+    'Failed settlement logging leaves the reservation unpaid');
+$wpdb->fail = '';
+account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('5'),
+    'ticket_settle' => array(5 => '1')));
+expect($wpdb->tickets[7][5]['reserved_amount'] === null && count($wpdb->ledger) === 2 &&
+    $wpdb->ledger[1]['activity'] === 'ticket_sale' && (float) $wpdb->ledger[1]['amount'] === 20.0 &&
+    $wpdb->ledger[1]['payment_method'] === 'Cash',
+    'Cash settlement after the event uses the reserved price and records one sale');
+account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('5'),
+    'ticket_settle' => array(5 => '1')));
+expect(count($wpdb->ledger) === 2, 'Repeating settlement does not duplicate revenue');
+$wpdb = new AccountDatabase();
+$wpdb->fail = 'ticket_update';
+account_form(array('mmgr_paid_tickets_present' => 1, 'paid_event_ids' => array('5'),
+    'ticket_methods' => array(5 => 'reserved')));
+expect(!$wpdb->tickets && !$wpdb->ledger && !$wpdb->rsvps, 'Failed reservation update rolls back the entire assignment');
 echo "\nResults: $passed passed, 0 failed\n";

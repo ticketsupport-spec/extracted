@@ -342,6 +342,7 @@ function mmgr_create_portal_tables() {
         created_at DATETIME NOT NULL,
         created_by INT NOT NULL,
         vip_grant TINYINT(1) NOT NULL DEFAULT 0,
+        reserved_amount DECIMAL(10,2) NULL DEFAULT NULL,
         UNIQUE KEY unique_member_event (member_id, event_id),
         INDEX idx_event_id (event_id)
     ) ENGINE=InnoDB $charset_collate");
@@ -350,6 +351,9 @@ function mmgr_create_portal_tables() {
         if (!$wpdb->get_var("SHOW COLUMNS FROM `$table` LIKE '$column'")) {
             $wpdb->query("ALTER TABLE `$table` ADD COLUMN `$column` TINYINT(1) NOT NULL DEFAULT 0");
         }
+    }
+    if (!$wpdb->get_var("SHOW COLUMNS FROM `$event_tickets_tbl` LIKE 'reserved_amount'")) {
+        $wpdb->query("ALTER TABLE `$event_tickets_tbl` ADD COLUMN `reserved_amount` DECIMAL(10,2) NULL DEFAULT NULL");
     }
 
     // Ticket sale columns for upcoming events
@@ -369,6 +373,7 @@ function mmgr_create_portal_tables() {
             'ticket_etransfer_email' => "ADD COLUMN `ticket_etransfer_email` VARCHAR(255) NULL DEFAULT NULL",
             'ticket_instructions'    => "ADD COLUMN `ticket_instructions` TEXT NULL DEFAULT NULL",
             'ticket_paid_holder_note' => "ADD COLUMN `ticket_paid_holder_note` TEXT NULL DEFAULT NULL",
+            'ticket_reserved_holder_note' => "ADD COLUMN `ticket_reserved_holder_note` TEXT NULL DEFAULT NULL",
         );
         $existing_cols = (array) $wpdb->get_col("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND table_name = '" . esc_sql($events_tbl) . "' AND column_name LIKE 'ticket%'");
         foreach ($ticket_cols as $col => $alter) {
@@ -457,7 +462,18 @@ function mmgr_member_has_paid_event_ticket($member_id, $event_id) {
     global $wpdb;
     return (bool) $wpdb->get_var($wpdb->prepare(
         "SELECT id FROM {$wpdb->prefix}membership_member_event_tickets
-         WHERE member_id = %d AND event_id = %d",
+         WHERE member_id = %d AND event_id = %d AND reserved_amount IS NULL",
+        $member_id, $event_id
+    ));
+}
+
+function mmgr_member_has_event_ticket($member_id, $event_id) {
+    if ($member_id <= 0 || $event_id <= 0) {
+        return false;
+    }
+    global $wpdb;
+    return (bool) $wpdb->get_var($wpdb->prepare(
+        "SELECT id FROM {$wpdb->prefix}membership_member_event_tickets WHERE member_id = %d AND event_id = %d",
         $member_id, $event_id
     ));
 }
@@ -475,6 +491,10 @@ function mmgr_get_ticket_price_notice() {
     $default = 'The price shown is current and is not reserved until staff confirms your ticket.';
     $notice = trim((string) get_option('mmgr_ticket_price_notice', ''));
     return $notice !== '' ? $notice : $default;
+}
+
+function mmgr_default_reserved_ticket_note() {
+    return 'A ticket has been reserved for you, payment due at the door in cash, please note that if you fail to show up and pay for the ticket you will still owe for this ticket as a spot has been reserved for you';
 }
 
 function mmgr_ticket_member_category($member) {
@@ -587,7 +607,7 @@ function mmgr_get_member_today_event_ticket_statuses($member_id) {
     }
     global $wpdb;
     return $wpdb->get_results($wpdb->prepare(
-        "SELECT e.id, e.event_name, t.id AS paid_ticket_id
+        "SELECT e.id, e.event_name, t.id AS paid_ticket_id, t.reserved_amount
          FROM {$wpdb->prefix}membership_events e
          LEFT JOIN {$wpdb->prefix}membership_member_event_tickets t
            ON t.event_id = e.id AND t.member_id = %d
@@ -604,14 +624,15 @@ function mmgr_get_member_ticket_options($member_id) {
     global $wpdb;
     return $wpdb->get_results($wpdb->prepare(
         "SELECT e.id, e.event_name, e.event_date, e.ticket_prices, e.ticket_limit, e.ticket_price_increase_at, e.ticket_price_increase,
-                t.id AS paid_ticket_id, t.vip_grant
+                t.id AS paid_ticket_id, t.vip_grant, t.reserved_amount
          FROM {$wpdb->prefix}membership_events e
          LEFT JOIN {$wpdb->prefix}membership_member_event_tickets t
            ON t.event_id = e.id AND t.member_id = %d
-         WHERE e.active = 1 AND e.event_date >= %s
-           AND (e.tickets_enabled = 1 OR t.id IS NOT NULL)
+         WHERE (e.active = 1 AND e.event_date >= %s
+           AND (e.tickets_enabled = 1 OR t.id IS NOT NULL))
+           OR (t.member_id = %d AND t.reserved_amount IS NOT NULL)
          ORDER BY e.event_date ASC, e.start_time ASC, e.id ASC",
-        $member_id, substr(current_time('mysql'), 0, 10)
+        $member_id, substr(current_time('mysql'), 0, 10), $member_id
     ), ARRAY_A);
 }
 
@@ -693,7 +714,7 @@ function mmgr_save_member_paid_tickets($member_id, $event_ids) {
 function mmgr_get_member_paid_events($member_id) {
     global $wpdb;
     return $wpdb->get_results($wpdb->prepare(
-        "SELECT e.id, e.event_name, e.event_date, e.start_time, e.ticket_paid_holder_note, t.vip_grant
+        "SELECT e.id, e.event_name, e.event_date, e.start_time, e.ticket_paid_holder_note, e.ticket_reserved_holder_note, t.vip_grant, t.reserved_amount
          FROM {$wpdb->prefix}membership_events e
          INNER JOIN {$wpdb->prefix}membership_member_event_tickets t ON t.event_id = e.id
          WHERE t.member_id = %d AND e.active = 1 AND " . mmgr_event_visibility_sql('e') . "

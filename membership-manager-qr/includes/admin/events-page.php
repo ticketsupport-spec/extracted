@@ -36,6 +36,7 @@ if (!$table_exists) {
         ticket_etransfer_email VARCHAR(255) NULL DEFAULT NULL,
         ticket_instructions TEXT NULL DEFAULT NULL,
         ticket_paid_holder_note TEXT NULL DEFAULT NULL,
+        ticket_reserved_holder_note TEXT NULL DEFAULT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_event_date (event_date),
@@ -57,10 +58,24 @@ $events_table = $wpdb->prefix . 'membership_events';
 if (isset($_GET['delete']) && isset($_GET['_wpnonce'])) {
     if (wp_verify_nonce($_GET['_wpnonce'], 'delete_event_' . $_GET['delete'])) {
         $event_id = intval($_GET['delete']);
-        $event = $wpdb->get_row($wpdb->prepare("SELECT image_url FROM $events_table WHERE id = %d", $event_id), ARRAY_A);
-        
-        // Delete image if exists
-        if ($event && !empty($event['image_url'])) {
+        $ready = mmgr_ensure_account_transactions_table() && mmgr_ensure_account_grant_storage(true) &&
+            $wpdb->query('START TRANSACTION') !== false;
+        $event = $ready ? $wpdb->get_row($wpdb->prepare(
+            "SELECT image_url FROM $events_table WHERE id = %d FOR UPDATE", $event_id
+        ), ARRAY_A) : null;
+        $unpaid = $event ? $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM {$wpdb->prefix}membership_member_event_tickets WHERE event_id = %d AND reserved_amount IS NOT NULL",
+            $event_id
+        )) : null;
+        if (!$ready || !$event || $unpaid === null || !empty($wpdb->last_error) || (int) $unpaid > 0 ||
+            $wpdb->delete($events_table, array('id' => $event_id)) !== 1 || $wpdb->query('COMMIT') === false) {
+            if ($ready) {
+                $wpdb->query('ROLLBACK');
+            }
+            echo '<div class="notice notice-error"><p>Event was not deleted. Settle outstanding reserved tickets first, or check database access.</p></div>';
+        } else {
+        // Delete image after the database commit.
+        if (!empty($event['image_url'])) {
             $upload_dir = wp_upload_dir();
             $file_path = str_replace($upload_dir['baseurl'], $upload_dir['basedir'], $event['image_url']);
             if (file_exists($file_path)) {
@@ -68,8 +83,8 @@ if (isset($_GET['delete']) && isset($_GET['_wpnonce'])) {
             }
         }
         
-        $wpdb->delete($events_table, array('id' => $event_id));
         echo '<div class="notice notice-success"><p>✓ Event deleted successfully!</p></div>';
+        }
     }
 }
 
@@ -127,6 +142,7 @@ if (isset($_POST['save_event']) && isset($_POST['event_nonce'])) {
         $ticket_etransfer_email = sanitize_email(wp_unslash($_POST['ticket_etransfer_email'] ?? ''));
         $ticket_instructions  = sanitize_textarea_field(wp_unslash($_POST['ticket_instructions'] ?? ''));
         $ticket_paid_holder_note = sanitize_textarea_field(wp_unslash($_POST['ticket_paid_holder_note'] ?? ''));
+        $ticket_reserved_holder_note = sanitize_textarea_field(wp_unslash($_POST['ticket_reserved_holder_note'] ?? mmgr_default_reserved_ticket_note()));
         $ticket_prices = array();
         if (!empty($_POST['ticket_prices']) && is_array($_POST['ticket_prices'])) {
             foreach (wp_unslash($_POST['ticket_prices']) as $level_name => $price) {
@@ -152,6 +168,7 @@ if (isset($_POST['save_event']) && isset($_POST['event_nonce'])) {
             'ticket_etransfer_email' => $ticket_etransfer_email,
             'ticket_instructions'    => $ticket_instructions,
             'ticket_paid_holder_note' => $ticket_paid_holder_note,
+            'ticket_reserved_holder_note' => $ticket_reserved_holder_note,
         );
         
         // Handle image upload
@@ -403,6 +420,13 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                             <p class="description">Shown only to this event's paid ticket holders under Your upcoming events on their digital membership card. Use this for a private party address or note; it is not shown in advertisements or payment instructions.</p>
                         </td>
                     </tr>
+                    <tr>
+                        <th><label for="ticket_reserved_holder_note">RESERVED TICKET HOLDER NOTE</label></th>
+                        <td>
+                            <textarea name="ticket_reserved_holder_note" id="ticket_reserved_holder_note" class="large-text" rows="4"><?php echo esc_textarea($editing_event['ticket_reserved_holder_note'] ?? mmgr_default_reserved_ticket_note()); ?></textarea>
+                            <p class="description">Shown on reserved tickets while payment is due.</p>
+                        </td>
+                    </tr>
                 </table>
                 
                 <p>
@@ -439,7 +463,7 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                 $attendee_rows = $checkins_ready ? $wpdb->get_results(
                     "SELECT p.event_id, p.member_id, m.name, m.first_name, m.last_name,
                             m.partner_name, m.partner_first_name, m.partner_last_name,
-                            m.sex, m.partner_sex, m.level, m.vip, t.id AS ticket_id, t.vip_grant,
+                            m.sex, m.partner_sex, m.level, m.vip, t.id AS ticket_id, t.vip_grant, t.reserved_amount,
                             $ticket_activity AS ticket_activity,
                             EXISTS (
                                 SELECT 1 FROM {$wpdb->prefix}membership_event_ticket_checkins c
@@ -489,7 +513,7 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                     }
                 }
                 echo '<table class="widefat" style="margin-top:10px;">';
-                echo '<thead><tr><th>Event Name</th><th>Date</th><th>Status</th><th>Tickets Sold</th><th>Actions</th></tr></thead><tbody>';
+                echo '<thead><tr><th>Event Name</th><th>Date</th><th>Status</th><th>Tickets Assigned (including reservations)</th><th>Actions</th></tr></thead><tbody>';
                 
                 foreach ($events as $event):
                     $status = $event['active'] ? '✓ Active' : '⊘ Inactive';
@@ -551,6 +575,8 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                             }
                             if (empty($attendee['ticket_id'])) {
                                 $ticket_status = 'RSVP only — no ticket';
+                            } elseif (isset($attendee['reserved_amount'])) {
+                                $ticket_status = 'RESERVED — $' . number_format((float) $attendee['reserved_amount'], 2) . ' DUE';
                             } elseif (!empty($attendee['vip_grant']) || $attendee['ticket_activity'] === 'ticket_comp') {
                                 $ticket_status = "COMP'D";
                             } elseif ($attendee['ticket_activity'] === 'ticket_sale') {

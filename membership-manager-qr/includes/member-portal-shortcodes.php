@@ -515,13 +515,18 @@ function mmgr_render_member_paid_events($member) {
                     <?php endif; ?>
                     <div style="padding:16px;">
                     <div class="mmgr-ticket-admission" style="border-bottom:2px dashed #b48836;padding-bottom:12px;margin-bottom:12px;text-align:center;font-size:24px;font-weight:800;letter-spacing:2px;"><span aria-hidden="true">🎟️</span> <?php echo esc_html($admission); ?></div>
-                    <span style="display:inline-block;background:#167443;color:#fff;border-radius:20px;padding:4px 12px;font-size:12px;font-weight:bold;margin-bottom:8px;"><?php echo !empty($event['vip_grant']) ? "VIP COMP'D" : 'PAID'; ?></span>
+                    <span style="display:inline-block;background:<?php echo isset($event['reserved_amount']) ? '#b00000' : '#167443'; ?>;color:#fff;border-radius:20px;padding:4px 12px;font-size:12px;font-weight:bold;margin-bottom:8px;"><?php echo isset($event['reserved_amount']) ? 'RESERVED — $' . esc_html(number_format((float) $event['reserved_amount'], 2)) . ' DUE' : (!empty($event['vip_grant']) ? "VIP COMP'D" : 'PAID'); ?></span>
                     <h5 style="margin:0 0 6px;font-size:17px;"><?php echo esc_html($event['event_name']); ?></h5>
                     <time datetime="<?php echo esc_attr($event['event_date']); ?>" style="color:#43564b;font-size:14px;"><?php echo esc_html(date_i18n('F j, Y', strtotime($event['event_date']))); ?></time>
                     <?php if (!empty($event['start_time'])): ?>
                         <span style="color:#43564b;font-size:14px;"> · <?php echo esc_html(date_i18n('g:i A', strtotime($event['start_time']))); ?></span>
                     <?php endif; ?>
-                    <?php if (isset($event['ticket_paid_holder_note']) && trim($event['ticket_paid_holder_note']) !== ''): ?>
+                    <?php if (isset($event['reserved_amount'])): ?>
+                        <div class="mmgr-reserved-ticket-holder-note" style="margin-top:12px;color:#b00000;font-size:14px;">
+                            <strong>Reserved ticket</strong>
+                            <p style="margin:6px 0 0;"><?php echo nl2br(esc_html($event['ticket_reserved_holder_note'] ?? mmgr_default_reserved_ticket_note())); ?></p>
+                        </div>
+                    <?php elseif (isset($event['ticket_paid_holder_note']) && trim($event['ticket_paid_holder_note']) !== ''): ?>
                         <div class="mmgr-paid-ticket-holder-note" style="margin-top:12px;color:#43564b;font-size:14px;">
                             <strong>Ticket Holder Info</strong>
                             <p style="margin:6px 0 0;"><?php echo nl2br(esc_html($event['ticket_paid_holder_note'])); ?></p>
@@ -545,7 +550,7 @@ function mmgr_render_member_paid_events($member) {
  * Ticket status for paid attendees, or "BUY TICKETS" when tickets are on sale.
  */
 function mmgr_render_buy_tickets_button($event, $member) {
-    if ($member && mmgr_member_has_paid_event_ticket((int) $member['id'], (int) $event['id'])) {
+    if ($member && mmgr_member_has_event_ticket((int) $member['id'], (int) $event['id'])) {
         return '<span class="mmgr-paid-ticket-status"'
             . ' style="display:inline-block;margin-bottom:12px;padding:8px 16px;border-radius:6px;font-size:13px;font-weight:bold;background:#28a745;color:white;">'
             . '✅ YOU ARE GOING</span>';
@@ -586,7 +591,7 @@ function mmgr_render_event_tickets_page($member, $event_id) {
         return '$' . number_format((float) $amount, 2);
     };
     $capacity_reason = $event && !empty($event['tickets_enabled']) &&
-        !mmgr_member_has_paid_event_ticket((int) $member['id'], (int) $event['id'])
+        !mmgr_member_has_event_ticket((int) $member['id'], (int) $event['id'])
         ? mmgr_event_ticket_capacity_reason($event, $member) : '';
 
     ob_start();
@@ -604,7 +609,7 @@ function mmgr_render_event_tickets_page($member, $event_id) {
             <div class="mmgr-portal-card">
                 <p style="text-align:center;color:#666;">Tickets are not available for this event.</p>
             </div>
-        <?php elseif (mmgr_member_has_paid_event_ticket((int) $member['id'], (int) $event['id'])): ?>
+        <?php elseif (mmgr_member_has_event_ticket((int) $member['id'], (int) $event['id'])): ?>
             <div class="mmgr-portal-card"><p><?php echo !empty($member['vip']) ? "VIP COMP'D TICKET — " : ''; ?>YOU ARE GOING. You already have a ticket to this event.</p></div>
         <?php elseif ($capacity_reason !== ''): ?>
             <div class="mmgr-portal-card"><p><?php echo esc_html(mmgr_event_ticket_sold_out_message($capacity_reason)); ?></p></div>
