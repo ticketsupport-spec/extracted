@@ -556,7 +556,7 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                     $event_is_past = $event['event_date'] < substr(current_time('mysql'), 0, 10);
                     echo '<dialog id="mmgr-attendees-' . $event_id . '" aria-labelledby="mmgr-attendees-title-' . $event_id . '" style="width:min(700px,90vw);max-height:80vh;overflow:auto;padding:20px;border:1px solid #888;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.3);">';
                     echo '<h2 id="mmgr-attendees-title-' . $event_id . '">Attendees: ' . esc_html($event['event_name']) . '</h2>';
-                    echo '<p>Includes ticket holders and members who marked themselves as going. Event check-in requires admission for this specific event; no-shows have no recorded event check-in and may include unrecorded admissions. Same-day membership check-ins are not linked to an event and may appear for multiple events. Cash payments show the recorded payment method, not where payment occurred.</p>';
+                    echo '<p>Includes ticket holders and members who marked themselves as going. A paid or COMP ticket is used once the member is checked in by staff on the event date; no-shows have no recorded check-in and may include unrecorded admissions. Same-day membership check-ins are not linked to an event, so they count for every event that day. Cash payments show the recorded payment method, not where payment occurred.</p>';
                     if ($attendee_rows === null) {
                         echo '<p>Unable to load attendees. Please try again or check database access.</p>';
                     } elseif (empty($attendees_by_event[$event_id])) {
@@ -593,8 +593,10 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                                 $ticket_status = 'Ticket — payment status unknown';
                             }
                             $checkin_style = '';
-                            if (!empty($attendee['ticket_used'])) {
-                                $checkin_status = $attendee['ticket_scan_method'] === 'manual' ? 'Checked in — manual entry' : 'Checked in — QR scanned';
+                            // A NULL reservation means paid or COMP; any same-day staff check-in uses that ticket.
+                            $paid_ticket = !empty($attendee['ticket_id']) && !isset($attendee['reserved_amount']);
+                            if (!empty($attendee['ticket_used']) || ($paid_ticket && !empty($attendee['membership_checkin']))) {
+                                $checkin_status = 'TICKET USED';
                             } elseif (empty($attendee['ticket_id'])) {
                                 $checkin_status = 'No event check-in';
                             } elseif (!$event_is_past) {

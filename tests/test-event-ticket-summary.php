@@ -128,6 +128,13 @@ foreach (array(
         'ticket_used' => $row[8], 'ticket_scan_method' => 'manual',
     );
 }
+foreach (array(array(14, 'Paid member check-in', null), array(15, 'Reserved member check-in', '25.00')) as $row) {
+    $wpdb->attendees[] = array(
+        'event_id' => 8, 'member_id' => $row[0], 'name' => $row[1], 'level' => 'Single', 'ticket_id' => $row[0] + 10,
+        'reserved_amount' => $row[2], 'ticket_activity' => 'ticket_sale', 'ticket_payment_method' => 'Admin',
+        'vip_grant' => 0, 'ticket_used' => 0, 'membership_checkin' => 1,
+    );
+}
 $queries_before = $wpdb->summary_queries;
 ob_start();
 require __DIR__ . '/../membership-manager-qr/includes/admin/events-page.php';
@@ -143,15 +150,17 @@ expect(str_contains($html, 'A total of 21 people are coming.'), 'Shows the total
 expect(str_contains($html, 'Party &lt;test&gt;') && !str_contains($html, 'Party <test>'), 'Event names remain escaped');
 expect($wpdb->roster_queries === 1, 'Admin loads all attendee lists in one query');
 expect(str_contains($html, 'data-dialog="mmgr-attendees-5"') && str_contains($html, '<dialog id="mmgr-attendees-5"'), 'Event button opens its own attendee dialog');
-expect(str_contains($html, 'Alice &lt;Smith&gt; (&lt;alias&gt;) — Female<br>Bob Smith — Male<br><strong>VIP</strong></td><td>Paid</td><td>Checked in — QR scanned'), 'Couple names, alias, sexes, VIP, paid and event check-in are displayed and escaped');
+expect(str_contains($html, 'Alice &lt;Smith&gt; (&lt;alias&gt;) — Female<br>Bob Smith — Male<br><strong>VIP</strong></td><td>Paid</td><td>TICKET USED'), 'Couple names, alias, sexes, VIP, paid and event check-in are displayed and escaped');
 expect(str_contains($html, 'Comp Person — Not specified</td><td>COMP&#039;D</td><td>Not checked in yet') && str_contains($html, 'Automatic VIP — Not specified<br><strong>VIP</strong></td><td>COMP&#039;D'), 'Manual and automatic VIP comps are displayed');
 expect(str_contains($html, 'RSVP Person — Non-binary</td><td>RSVP only — no ticket</td><td>No event check-in'), 'An RSVP without a ticket cannot be marked as checked in to the event');
 expect(str_contains($html, '<th>Event check-in</th>') && str_contains($html, 'may include unrecorded admissions') && !str_contains($html, '<th>Ticket use</th>'), 'Dialog explains event check-in and its limitations');
 expect(str_contains($html, 'Legacy Person — Not specified</td><td>Ticket — payment status unknown'), 'Legacy ticket status is not guessed');
 expect(str_contains($html, 'Reserved no-show — Not specified</td><td>RESERVED — $25.00 DUE</td><td style="color:#b00020;font-weight:bold;">No show'), 'Past unpaid reservations without event check-in are bold red');
 expect(str_contains($html, 'Paid no-show — Not specified</td><td>Paid</td><td style="color:#ad1457;font-weight:bold;">No show'), 'Past purchased tickets without event check-in are bold pink');
-expect(str_contains($html, 'Cash attendee — Not specified</td><td>Paid cash</td><td>Checked in — manual entry'), 'Cash settlement and event check-in are displayed separately');
-expect(str_contains($html, 'Comp no-show — Not specified</td><td>COMP&#039;D</td><td>No show') && str_contains($html, 'Comp attendee — Not specified</td><td>COMP&#039;D</td><td>Checked in — manual entry'), 'Comp arrivals and no-shows are distinguishable');
+expect(str_contains($html, 'Cash attendee — Not specified</td><td>Paid cash</td><td>TICKET USED'), 'Cash settlement and event check-in are displayed separately');
+expect(str_contains($html, 'Comp no-show — Not specified</td><td>COMP&#039;D</td><td>No show') && str_contains($html, 'Comp attendee — Not specified</td><td>COMP&#039;D</td><td>TICKET USED'), 'Comp arrivals and no-shows are distinguishable');
+expect(str_contains($html, 'Paid member check-in — Not specified</td><td>Paid</td><td>TICKET USED</td><td>Checked in'), 'A paid ticket holder checked in by staff that day has used the ticket');
+expect(str_contains($html, 'Reserved member check-in — Not specified</td><td>RESERVED — $25.00 DUE</td><td style="color:#b00020;font-weight:bold;">No show'), 'A membership check-in does not use an unpaid reservation');
 expect(str_contains($html, 'VIP comp no-show — Not specified</td><td>COMP&#039;D</td><td>No show') && str_contains($html, 'Legacy no-show — Not specified</td><td>Ticket — payment status unknown</td><td>No show'), 'VIP comps and unknown payment statuses are not marked as purchased');
 expect(str_contains($html, 'Today reservation — Not specified</td><td>RESERVED — $0.00 DUE</td><td>Not checked in yet'), 'Today is not prematurely marked as a no-show');
 expect(str_contains($html, 'No attendees yet.'), 'Empty events have an empty-state message');
