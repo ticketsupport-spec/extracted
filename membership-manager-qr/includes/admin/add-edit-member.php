@@ -435,29 +435,35 @@ if ($editing && $member && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', 
 
             <?php if ($editing): ?>
                 <tr>
-                    <th>Paid Event Tickets</th>
+                    <th>Event Tickets</th>
                     <td>
                         <input type="hidden" name="mmgr_paid_tickets_present" value="1">
-                        <p class="description">Check an event and select Paid or COMP before saving. Paid records the price in effect when staff saves the ticket, including any scheduled increase (couple price is per couple). COMP grants free access and records COMP'D TICKET. Existing ticket status is retained on resave; unchecking revokes access, not a refund, and retains its RSVP and audit history.</p>
+                        <p class="description">Check an event and select Paid, COMP, or Reserve before saving. Reservations hold a place at the current ticket price, with cash due at the door. Record cash payment below when received; unpaid reservations remain due after the event. Unchecking a paid or COMP ticket revokes access, not a refund.</p>
                         <?php if ($ticket_options): ?>
                             <?php foreach ($ticket_options as $ticket_event): ?>
                                 <?php if (!empty($ticket_event['vip_grant'])): ?>
                                     <p><?php echo esc_html($ticket_event['event_name']); ?> — <strong>VIP COMP'D TICKET</strong> (automatic)</p>
                                     <?php continue; ?>
                                 <?php endif; ?>
-                                <label style="display:block;margin:10px 0;">
+                                <div style="display:block;margin:10px 0;">
+                                    <label>
                                     <input type="checkbox" name="paid_event_ids[]" value="<?php echo esc_attr($ticket_event['id']); ?>" <?php checked(!empty($ticket_event['paid_ticket_id'])); ?>>
                                     <?php echo esc_html($ticket_event['event_name']); ?>
                                     — <?php echo esc_html(date_i18n('F j, Y', strtotime($ticket_event['event_date']))); ?>
-                                    <?php if (!empty($ticket_event['paid_ticket_id'])): ?>
+                                    </label>
+                                    <?php if (isset($ticket_event['reserved_amount'])): ?>
+                                        <strong style="color:#b00000;">RESERVED TICKET PAYMENT DUE — $<?php echo esc_html(number_format((float) $ticket_event['reserved_amount'], 2)); ?></strong>
+                                        <label><input type="checkbox" name="ticket_settle[<?php echo (int) $ticket_event['id']; ?>]" value="1"> Record cash payment</label>
+                                    <?php elseif (!empty($ticket_event['paid_ticket_id'])): ?>
                                         <strong><?php echo !empty($ticket_comp_status[$ticket_event['id']]) ? "COMP'D TICKET" : 'PAID'; ?></strong>
                                     <?php else: ?>
                                         <select name="ticket_methods[<?php echo (int) $ticket_event['id']; ?>]" aria-label="Ticket payment method">
                                             <option value="paid">Paid</option>
                                             <option value="comp">COMP — free ticket</option>
+                                            <option value="reserved">Reserve — cash due at door</option>
                                         </select>
                                     <?php endif; ?>
-                                </label>
+                                </div>
                             <?php endforeach; ?>
                         <?php else: ?>
                             <p>No upcoming ticketed events available.</p>

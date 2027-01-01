@@ -128,6 +128,17 @@ add_action('wp_ajax_mmgr_checkin', 'mmgr_handle_checkin');
 add_action('wp_ajax_nopriv_mmgr_checkin', 'mmgr_handle_checkin');
 add_action('wp_ajax_mmgr_event_ticket_checkin', 'mmgr_handle_event_ticket_checkin');
 
+function mmgr_get_unpaid_ticket_reservations($member_id) {
+    global $wpdb;
+    return $wpdb->get_results($wpdb->prepare(
+        "SELECT e.event_name, e.event_date, t.reserved_amount
+         FROM {$wpdb->prefix}membership_member_event_tickets t
+         LEFT JOIN {$wpdb->prefix}membership_events e ON e.id = t.event_id
+         WHERE t.member_id = %d AND t.reserved_amount IS NOT NULL
+         ORDER BY e.event_date, t.event_id", $member_id
+    ), ARRAY_A);
+}
+
 function mmgr_handle_event_ticket_checkin() {
     global $wpdb;
 
@@ -171,7 +182,7 @@ function mmgr_handle_event_ticket_checkin() {
     $scan_time = current_time('mysql');
     $today = substr($scan_time, 0, 10);
     $ticket = $wpdb->get_row($wpdb->prepare(
-        "SELECT t.id AS ticket_id, e.id AS event_id, e.event_name
+        "SELECT t.id AS ticket_id, t.reserved_amount, e.id AS event_id, e.event_name, e.event_date
          FROM {$wpdb->prefix}membership_member_event_tickets t
          INNER JOIN {$wpdb->prefix}membership_events e ON e.id = t.event_id
          WHERE t.member_id = %d AND e.id = %d AND e.event_date = %s AND e.active = 1
@@ -187,6 +198,14 @@ function mmgr_handle_event_ticket_checkin() {
     }
     if (!$ticket) {
         wp_send_json_error(array('message' => 'No valid ticket was found for this event today.'));
+        return;
+    }
+    if (isset($ticket['reserved_amount'])) {
+        wp_send_json_error(array(
+            'message' => 'Reserved ticket payment must be recorded before admission.',
+            'member_name' => $member['name'],
+            'unpaid_reservations' => array($ticket),
+        ));
         return;
     }
 
@@ -304,7 +323,14 @@ function mmgr_handle_checkin() {
 
     // Admin notes are only returned to WordPress administrators.
     $admin_notes = array();
+    $unpaid_reservations = array();
     if (current_user_can('manage_options')) {
+        $unpaid_reservations = mmgr_get_unpaid_ticket_reservations((int) $member['id']);
+        if ($unpaid_reservations === null || !empty($wpdb->last_error)) {
+            error_log('[MMGR Check-In] Could not load reserved tickets: ' . $wpdb->last_error);
+            wp_send_json_error(array('message' => 'Unable to load reserved ticket payments. Please try again.'));
+            return;
+        }
         $member_notes_tbl = $wpdb->prefix . 'membership_admin_notes';
         if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($member_notes_tbl))) === $member_notes_tbl) {
             $admin_notes = $wpdb->get_results($wpdb->prepare(
@@ -321,6 +347,7 @@ function mmgr_handle_checkin() {
             'message' => '⛔ Access Denied: ' . esc_html($member['name']) . ' is banned. Reason: ' . esc_html($ban_reason),
             'member_name' => $member['name'],
             'admin_notes' => $admin_notes,
+            'unpaid_reservations' => $unpaid_reservations,
         ));
         return;
     }
@@ -355,6 +382,7 @@ function mmgr_handle_checkin() {
             'message' => '⚠️ ' . esc_html($member['name']) . ' has already checked in today!',
             'member_name' => $member['name'],
             'admin_notes' => $admin_notes,
+            'unpaid_reservations' => $unpaid_reservations,
         ));
         return;
     }
@@ -471,6 +499,7 @@ function mmgr_handle_checkin() {
             'admin_notes' => $admin_notes,
         ),
         'daily_fee'                 => floatval($daily_fee),
+        'unpaid_reservations'       => $unpaid_reservations,
         'pending_orientation_items' => $pending_orientation_items,
         'total_orientation_items'   => $total_orientation_items,
         'membership_fee_due'        => $membership_fee_due,

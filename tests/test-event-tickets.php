@@ -158,7 +158,8 @@ class TestDatabase {
                     continue;
                 }
                 $ticket = $this->tickets[(int) $member_match[1]][$event['id']] ?? null;
-                $results[] = array_merge($event, array('paid_ticket_id' => $ticket ? 1 : null));
+                $results[] = array_merge($event, array('paid_ticket_id' => $ticket ? 1 : null,
+                    'reserved_amount' => $ticket['reserved_amount'] ?? null));
             }
             usort($results, function($a, $b) {
                 return strcmp($a['start_time'], $b['start_time']) ?: ($a['id'] <=> $b['id']);
@@ -194,7 +195,8 @@ class TestDatabase {
                     continue;
                 }
                 if (str_contains($query, 'LEFT JOIN') ? ($event['tickets_enabled'] || $ticket) : (bool) $ticket) {
-                    $results[] = array_merge($event, array('paid_ticket_id' => $ticket ? 1 : null));
+                    $results[] = array_merge($event, array('paid_ticket_id' => $ticket ? 1 : null,
+                        'reserved_amount' => $ticket['reserved_amount'] ?? null));
                 }
             }
             usort($results, function($a, $b) { return strcmp($a['event_date'], $b['event_date']); });
@@ -458,6 +460,16 @@ expect(!mmgr_save_member_paid_tickets(8, array('5')), 'Members cannot grant them
 $can_manage = true;
 $html = mmgr_render_member_paid_events($paid);
 expect(substr_count($html, 'ADMIT TWO') === 2 && str_contains($html, 'mmgr-event-ticket'), 'Couple account gets ticket-style ADMIT TWO cards');
+$wpdb->tickets[8][5]['reserved_amount'] = '25.50';
+$wpdb->events[0]['ticket_reserved_holder_note'] = 'Cash at door <script>unsafe</script>';
+$reserved_html = mmgr_render_member_paid_events($paid);
+expect(str_contains($reserved_html, 'RESERVED — $25.50 DUE') &&
+    str_contains($reserved_html, 'Cash at door &lt;script&gt;unsafe&lt;/script&gt;') &&
+    !str_contains($reserved_html, '123 Secret Street'), 'Reserved ticket displays the due amount and escaped reservation note, not the paid-holder note');
+$wpdb->events[0]['ticket_reserved_holder_note'] = null;
+expect(str_contains(mmgr_render_member_paid_events($paid), mmgr_default_reserved_ticket_note()),
+    'Reserved tickets use the default note when no event-specific note exists');
+unset($wpdb->tickets[8][5]['reserved_amount']);
 expect(!str_contains($html, 'border:1px solid #b7dfca'), 'Paid tickets no longer use the green rounded border');
 foreach (array('Single', 'Single Female', '', '  COUPLES  ') as $level) {
     $ticket_member = $paid;

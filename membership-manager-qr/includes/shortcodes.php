@@ -558,6 +558,25 @@ add_shortcode('membership_checkin', function($atts){
         }
     }
 
+    function mmgrShowCheckinNotices(data) {
+        const reservations = data && Array.isArray(data.unpaid_reservations) ? data.unpaid_reservations : [];
+        const adminNotes = data && data.member ? data.member.admin_notes : (data ? data.admin_notes : []);
+        if (!(Array.isArray(adminNotes) && adminNotes.length) && !reservations.length) return;
+        const memberName = data.member ? data.member.name : data.member_name;
+        document.getElementById('mmgr-admin-notes-title').textContent = 'ADMIN NOTES — ' + memberName;
+        mmgrRenderCheckinNotes(Array.isArray(adminNotes) ? adminNotes : []);
+        const container = document.getElementById('mmgr-admin-notes-text');
+        reservations.forEach(function(ticket) {
+            const warning = document.createElement('p');
+            warning.style.cssText = 'background:#fff;color:#b00000;padding:12px;font-weight:bold;';
+            warning.textContent = 'RESERVED TICKET PAYMENT DUE — ' + (ticket.event_name || 'Event') +
+                ' (' + (ticket.event_date || 'date unavailable') + '): $' + Number(ticket.reserved_amount).toFixed(2);
+            container.appendChild(warning);
+        });
+        const notesDialog = document.getElementById('mmgr-admin-notes-dialog');
+        if (!notesDialog.open) notesDialog.showModal();
+    }
+
     document.getElementById('mmgr-admin-notes-dialog').addEventListener('cancel', event => {
         if (mmgrNotePending) event.preventDefault();
     });
@@ -649,6 +668,7 @@ add_shortcode('membership_checkin', function($atts){
         .then(r => r.json())
         .then(data => {
             const result = document.getElementById('checkin-result');
+            mmgrShowCheckinNotices(data.data);
             if (eventId) {
                 const message = document.createElement('p');
                 message.setAttribute('role', 'status');
@@ -662,18 +682,6 @@ add_shortcode('membership_checkin', function($atts){
                 return;
             }
 
-            const adminNotes = data.data && data.data.member
-                ? data.data.member.admin_notes
-                : (data.data ? data.data.admin_notes : []);
-            if (Array.isArray(adminNotes) && adminNotes.length) {
-                const memberName = data.data.member
-                    ? data.data.member.name
-                    : data.data.member_name;
-                document.getElementById('mmgr-admin-notes-title').textContent = 'ADMIN NOTES — ' + memberName;
-                mmgrRenderCheckinNotes(adminNotes);
-                const notesDialog = document.getElementById('mmgr-admin-notes-dialog');
-                if (!notesDialog.open) notesDialog.showModal();
-            }
             
             if (data.success && data.data && data.data.member) {
                 const member   = data.data.member;
@@ -754,7 +762,9 @@ add_shortcode('membership_checkin', function($atts){
                     html += '<div style="margin-top:14px !important;padding:12px !important;background:#f0f8ff !important;border:2px solid #0073aa !important;border-radius:8px !important;">';
                     html += '<h3 style="margin:0 0 8px 0 !important;font-size:1.1rem !important;">Today’s Event Tickets</h3>';
                     todayEventTickets.forEach(function(event) {
-                        const ticketStatus = event.paid_ticket_id
+                        const ticketStatus = event.reserved_amount !== null && event.reserved_amount !== undefined
+                            ? 'RESERVED TICKET PAYMENT DUE — $' + Number(event.reserved_amount).toFixed(2)
+                            : event.paid_ticket_id
                             ? 'PAID FULL'
                             : 'NO EVENT TICKET ON FILE FOR TODAY';
                         html += '<p style="margin:5px 0 !important;font-size:15px !important;"><strong>'

@@ -112,7 +112,7 @@ ob_start();
 require __DIR__ . '/../membership-manager-qr/includes/admin/events-page.php';
 $html = ob_get_clean();
 expect($wpdb->summary_queries === $queries_before + 1, 'Admin listing loads summaries once, not once per event');
-expect(str_contains($html, '<th>Tickets Sold</th>'), 'Admin events list has a ticket sales column');
+expect(str_contains($html, '<th>Tickets Assigned (including reservations)</th>'), 'Admin events list identifies reservations in ticket totals');
 expect(str_contains($html, 'name="ticket_limit"') && str_contains($html, 'Couples use two places'),
     'Admin event editor exposes a people-based capacity setting');
 expect(str_contains($html, 'Total: 21') && str_contains($html, 'Single men: 4') && str_contains($html, 'Single ladies: 5') && str_contains($html, 'Couples: 5'), 'Admin shows total and all requested categories');

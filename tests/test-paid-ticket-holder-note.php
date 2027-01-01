@@ -74,12 +74,15 @@ $_POST = array(
 );
 render_admin_event();
 expect($wpdb->events[1]['ticket_paid_holder_note'] === "Host's address\n123 Secret Street", 'New event saves an unslashed, plain-text multiline note');
+expect($wpdb->events[1]['ticket_reserved_holder_note'] === mmgr_default_reserved_ticket_note(), 'New events use the default reservation note');
 expect($wpdb->events[1]['start_time'] === null, 'An omitted start time is stored as NULL');
 $wpdb->events[2] = array('id' => 2, 'ticket_paid_holder_note' => 'Different party');
 $_POST['event_id'] = 1;
 $_POST['ticket_paid_holder_note'] = 'Updated address';
+$_POST['ticket_reserved_holder_note'] = "Cash only\n<b>please</b>";
 render_admin_event();
 expect($wpdb->events[1]['ticket_paid_holder_note'] === 'Updated address', 'Event edit persists an updated note');
+expect($wpdb->events[1]['ticket_reserved_holder_note'] === "Cash only\nplease", 'Event edit saves a plain-text reservation note');
 expect($wpdb->events[2]['ticket_paid_holder_note'] === 'Different party', 'Editing one event does not alter another note');
 $_POST['ticket_paid_holder_note'] = '';
 render_admin_event();

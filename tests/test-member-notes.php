@@ -327,8 +327,11 @@ try {
 } catch (JsonResponse $response) {
     expect(count($response->data['admin_notes']) === 1 && $response->data['admin_notes'][0]['note'] === 'Visible note', 'Check-in alerts include visible notes only');
 }
-expect(str_contains($wpdb->queries[0], 'member_id = 7 AND hidden = 0'), 'Check-in note query filters hidden notes');
-expect(str_contains($wpdb->queries[0], 'SELECT id, member_id, note, created_at'), 'Check-in provides identifiers for individual note actions');
+$note_queries = array_values(array_filter($wpdb->queries, function($query) {
+    return str_contains($query, 'membership_admin_notes');
+}));
+expect(str_contains($note_queries[0], 'member_id = 7 AND hidden = 0'), 'Check-in note query filters hidden notes');
+expect(str_contains($note_queries[0], 'SELECT id, member_id, note, created_at'), 'Check-in provides identifiers for individual note actions');
 
 $wpdb = new NotesDatabase();
 $wpdb->table_exists = true;

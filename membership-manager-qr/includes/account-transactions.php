@@ -275,7 +275,8 @@ function mmgr_save_admin_account($member_id, $data, $request) {
         if (isset($request['mmgr_paid_tickets_present'])) {
             $ids = $request['paid_event_ids'] ?? array();
             $methods = $request['ticket_methods'] ?? array();
-            if (!is_array($ids) || !is_array($methods)) {
+            $settlements = $request['ticket_settle'] ?? array();
+            if (!is_array($ids) || !is_array($methods) || !is_array($settlements)) {
                 throw new RuntimeException('Invalid ticket selection');
             }
             $normalized_ids = array();
@@ -287,6 +288,11 @@ function mmgr_save_admin_account($member_id, $data, $request) {
             }
             $ids = array_values(array_unique($normalized_ids));
             $before = mmgr_get_member_ticket_options($member_id);
+            foreach ((array) $before as $event) {
+                if (isset($event['reserved_amount']) && !in_array((int) $event['id'], $ids, true)) {
+                    throw new RuntimeException('Outstanding reservations must be settled before removal');
+                }
+            }
             if ($before === null || !mmgr_save_member_paid_tickets($member_id, $ids)) {
                 throw new RuntimeException('Ticket save failed');
             }
@@ -296,18 +302,28 @@ function mmgr_save_admin_account($member_id, $data, $request) {
                 }
                 $id = (int) $event['id'];
                 $selected = in_array($id, $ids, true);
+                if ($selected && isset($event['reserved_amount']) && !empty($settlements[$id])) {
+                    if ($wpdb->update($wpdb->prefix . 'membership_member_event_tickets',
+                        array('reserved_amount' => null), array('id' => $event['paid_ticket_id'])) === false ||
+                        !mmgr_record_account_transaction($member_id, 'ticket_sale', $event['reserved_amount'], 'Cash',
+                            'RESERVED TICKET PAID IN CASH — ' . $event['event_name'] . ' (' . $event['event_date'] . ')',
+                            $key . ':ticket:' . $id, $id)) {
+                        throw new RuntimeException('Ticket settlement failed');
+                    }
+                    continue;
+                }
                 if ($selected === !empty($event['paid_ticket_id'])) {
                     continue;
                 }
                 $method = $methods[$id] ?? 'paid';
-                if (!in_array($method, array('paid', 'comp'), true)) {
+                if (!in_array($method, array('paid', 'comp', 'reserved'), true)) {
                     throw new RuntimeException('Invalid ticket method');
                 }
                 $amount = 0;
                 $activity = 'ticket_removed';
                 $label = 'TICKET ACCESS REMOVED (not a refund)';
                 if ($selected) {
-                    if ($method === 'paid') {
+                    if ($method !== 'comp') {
                         $current_event = $wpdb->get_row($wpdb->prepare(
                             "SELECT * FROM {$wpdb->prefix}membership_events WHERE id = %d FOR UPDATE", $id
                         ), ARRAY_A);
@@ -320,11 +336,15 @@ function mmgr_save_admin_account($member_id, $data, $request) {
                         }
                     }
                     $amount = $method === 'comp' ? 0 : $prices[$data['level']];
-                    $activity = $method === 'comp' ? 'ticket_comp' : 'ticket_sale';
-                    $label = $method === 'comp' ? "COMP'D TICKET" : 'PAID TICKET';
+                    $activity = $method === 'comp' ? 'ticket_comp' : ($method === 'reserved' ? 'ticket_reservation' : 'ticket_sale');
+                    $label = $method === 'comp' ? "COMP'D TICKET" : ($method === 'reserved' ? 'RESERVED TICKET — PAYMENT DUE' : 'PAID TICKET');
+                    if ($method === 'reserved' && $wpdb->update($wpdb->prefix . 'membership_member_event_tickets',
+                        array('reserved_amount' => $amount), array('member_id' => $member_id, 'event_id' => $id)) !== 1) {
+                        throw new RuntimeException('Ticket reservation failed');
+                    }
                 }
                 if (!mmgr_record_account_transaction($member_id, $activity, $amount,
-                    $selected ? ($method === 'comp' ? 'COMP' : 'Admin') : 'Admin',
+                    $selected ? ($method === 'comp' ? 'COMP' : ($method === 'reserved' ? 'Cash due' : 'Admin')) : 'Admin',
                     $label . ' — ' . $event['event_name'] . ' (' . $event['event_date'] . ') — ' . $data['level'],
                     $key . ':ticket:' . $id, $id)) {
                     throw new RuntimeException('Ticket log failed');
