@@ -215,7 +215,7 @@ expect((int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_che
 $first_scan_html = event_html();
 preg_match('/<dialog id="mmgr-attendees-1".*?<\/dialog>/s', $first_scan_html, $first_event_after_first_scan);
 preg_match('/<dialog id="mmgr-attendees-3".*?<\/dialog>/s', $first_scan_html, $same_day_event_before_scan);
-expect(str_contains($first_event_after_first_scan[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>Checked in — QR scanned'),
+expect(str_contains($first_event_after_first_scan[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>TICKET USED'),
     'The admitted ticket shows as scanned in its event roster');
 expect(str_contains($same_day_event_before_scan[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>Not checked in yet'),
     'A ticket scan does not mark a different same-day event ticket as used');
@@ -240,16 +240,16 @@ expect(event_ticket_scan('frank', 3)->success, 'A separate ticket for another ev
 $same_day_html = event_html();
 preg_match('/<dialog id="mmgr-attendees-1".*?<\/dialog>/s', $same_day_html, $first_event);
 preg_match('/<dialog id="mmgr-attendees-3".*?<\/dialog>/s', $same_day_html, $same_day_event);
-expect(str_contains($first_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>Checked in — QR scanned'),
+expect(str_contains($first_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>TICKET USED'),
     'The first event roster keeps its ticket use');
-expect(str_contains($same_day_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>Checked in — QR scanned'),
+expect(str_contains($same_day_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>TICKET USED'),
     'A different same-day event has an independent ticket-use record');
-expect(str_contains($first_event[0], 'Grace — Not specified</td><td>Ticket — payment status unknown</td><td>Checked in — manual entry'),
-    'Manual ticket admission is distinguished from a QR scan');
+expect(str_contains($first_event[0], 'Grace — Not specified</td><td>Ticket — payment status unknown</td><td>TICKET USED'),
+    'Manual ticket admission uses the ticket');
 expect(str_contains($first_event[0], 'Bob — Not specified</td><td>RSVP only — no ticket</td><td>No event check-in'),
     'An RSVP-only member is not shown as having a ticket');
-expect(str_contains($first_event[0], 'Judy — Not specified</td><td>Ticket — payment status unknown</td><td>Not checked in yet'),
-    'A member QR scan that was not admitted as an event ticket does not count as ticket use');
+expect(str_contains($first_event[0], 'Judy — Not specified</td><td>Ticket — payment status unknown</td><td>TICKET USED'),
+    'A same-day membership scan by staff uses the ticket');
 
 $wpdb->db->exec("INSERT INTO wp_membership_events VALUES
     (4, 'Old event', '2020-05-04', 0, 0, 0),
@@ -267,15 +267,15 @@ $historical_html = event_html();
 preg_match('/<dialog id="mmgr-attendees-4".*?<\/dialog>/s', $historical_html, $old_event);
 preg_match('/<dialog id="mmgr-attendees-5".*?<\/dialog>/s', $historical_html, $old_same_day);
 preg_match('/<dialog id="mmgr-attendees-6".*?<\/dialog>/s', $historical_html, $old_next_day);
-expect(str_contains($old_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>No show — no event check-in recorded</td><td>Checked in'),
-    'A historical visit appears without claiming an event ticket was used');
-expect(str_contains($old_event[0], 'Grace — Not specified</td><td>Ticket — payment status unknown</td><td>No show — no event check-in recorded</td><td>Checked in'),
-    'A historical membership scan appears separately from ticket use');
+expect(str_contains($old_event[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>TICKET USED</td><td>Checked in'),
+    'A historical visit uses the ticket');
+expect(str_contains($old_event[0], 'Grace — Not specified</td><td>Ticket — payment status unknown</td><td>TICKET USED</td><td>Checked in'),
+    'A historical membership scan uses the ticket');
 expect(str_contains($old_event[0], 'Ivan — Not specified</td><td>RSVP only — no ticket</td><td>No event check-in</td><td>Checked in'),
     'A historical visit is visible for an RSVP without a ticket');
 expect(str_contains($old_event[0], 'Heidi — Not specified</td><td>Ticket — payment status unknown</td><td>No show — no event check-in recorded</td><td>No record'),
     'A visit at midnight on the following day does not count for the event');
-expect(str_contains($old_same_day[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>No show — no event check-in recorded</td><td>Checked in') &&
+expect(str_contains($old_same_day[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>TICKET USED</td><td>Checked in') &&
     str_contains($old_next_day[0], 'Frank — Not specified</td><td>Ticket — payment status unknown</td><td>No show — no event check-in recorded</td><td>No record'),
     'Membership visits are matched by date and may appear for multiple same-day events');
 expect((int) $wpdb->get_var('SELECT COUNT(*) FROM wp_membership_event_ticket_checkins WHERE ticket_id IN (8,9,10,11,12)') === 0,
@@ -291,10 +291,10 @@ $wpdb->db->exec("INSERT INTO wp_membership_account_transactions VALUES
 $wpdb->db->exec('UPDATE wp_membership_member_event_tickets SET reserved_amount = 10 WHERE id = 12');
 $ledger_html = event_html();
 preg_match('/<dialog id="mmgr-attendees-4".*?<\/dialog>/s', $ledger_html, $ledger_event);
-expect(str_contains($ledger_event[0], 'Frank — Not specified</td><td>Paid cash</td><td style="color:#ad1457;font-weight:bold;">No show'),
-    'The current ticket cash settlement is shown and a missing event admission is marked pink');
-expect(str_contains($ledger_event[0], 'Grace — Not specified</td><td>COMP&#039;D</td><td>No show'),
-    'A current comp with no event admission is not treated as a paid no-show');
+expect(str_contains($ledger_event[0], 'Frank — Not specified</td><td>Paid cash</td><td>TICKET USED'),
+    'A cash-settled ticket is used after a same-day visit');
+expect(str_contains($ledger_event[0], 'Grace — Not specified</td><td>COMP&#039;D</td><td>TICKET USED'),
+    'A comp ticket is used after a same-day membership scan');
 expect(str_contains($ledger_event[0], 'Heidi — Not specified</td><td>RESERVED — $10.00 DUE</td><td style="color:#b00020;font-weight:bold;">No show'),
     'An outstanding reservation is marked red even if an earlier sale is recorded');
 $wpdb->fail_create = true;
