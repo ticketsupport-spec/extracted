@@ -23,6 +23,7 @@ function wp_nonce_field($action, $name) {}
 function wp_editor($content, $id, $settings) {}
 function checked($value, $expected) {}
 function wp_timezone_string() { return 'UTC'; }
+function current_time($format) { return '2026-03-08 12:00:00'; }
 function mmgr_ensure_event_ticket_checkins_table() { return true; }
 function mmgr_ensure_checkin_scans_table() { return true; }
 
@@ -44,6 +45,7 @@ class SummaryDatabase {
             $this->last_error = $this->roster_error ? 'Database error' : '';
             expect(str_contains($query, 'membership_event_rsvps') && str_contains($query, 'UNION'), 'Roster combines RSVPs and ticket holders without duplicates');
             expect(str_contains($query, "a.activity IN ('ticket_sale', 'ticket_comp', 'ticket_removed')") && str_contains($query, 'a.created_at >= t.created_at'), 'Ticket status comes from current ticket activity');
+            expect(str_contains($query, 'a.payment_method') && str_contains($query, 'AS ticket_payment_method'), 'Roster loads the payment method for the current ticket');
             expect(str_contains($query, 'membership_event_ticket_checkins') &&
                 str_contains($query, 'c.ticket_id = t.id') && str_contains($query, 'c.event_id = p.event_id') &&
                 str_contains($query, 'AS ticket_used') && str_contains($query, 'AS ticket_scan_method'),
@@ -88,6 +90,8 @@ expect(!isset($summaries[7]), 'Events without paid tickets have no sales');
 $wpdb->events = array(
     array('id' => 5, 'event_name' => 'Party <test>', 'event_date' => '2099-10-31', 'active' => 1, 'tickets_enabled' => 1),
     array('id' => 7, 'event_name' => 'No sales', 'event_date' => '2099-11-01', 'active' => 0, 'tickets_enabled' => 0),
+    array('id' => 8, 'event_name' => 'Past event', 'event_date' => '2026-03-07', 'active' => 0, 'tickets_enabled' => 0),
+    array('id' => 9, 'event_name' => 'Today', 'event_date' => '2026-03-08', 'active' => 1, 'tickets_enabled' => 1),
 );
 $wpdb->attendees = array(
     array('event_id' => 5, 'member_id' => 1, 'name' => '', 'first_name' => 'Alice', 'last_name' => '<Smith>',
@@ -107,6 +111,23 @@ $wpdb->attendees = array(
         'partner_name' => '', 'partner_first_name' => '', 'partner_last_name' => '', 'sex' => '', 'partner_sex' => '',
         'level' => 'Single', 'vip' => 1, 'ticket_id' => 13, 'vip_grant' => 1, 'ticket_activity' => null, 'fetlife_name' => ''),
 );
+foreach (array(
+    array(8, 6, 'Reserved no-show', 14, '25.00', null, null, 0, 0),
+    array(8, 7, 'Paid no-show', 15, null, 'ticket_sale', 'Admin', 0, 0),
+    array(8, 8, 'Cash attendee', 16, null, 'ticket_sale', 'Cash', 0, 1),
+    array(8, 9, 'Comp no-show', 17, null, 'ticket_comp', 'COMP', 0, 0),
+    array(8, 10, 'Comp attendee', 18, null, 'ticket_comp', 'COMP', 0, 1),
+    array(8, 11, 'Legacy no-show', 19, null, null, null, 0, 0),
+    array(8, 12, 'VIP comp no-show', 20, null, 'ticket_sale', 'Cash', 1, 0),
+    array(9, 13, 'Today reservation', 21, '0.00', null, null, 0, 0),
+) as $row) {
+    $wpdb->attendees[] = array(
+        'event_id' => $row[0], 'member_id' => $row[1], 'name' => $row[2],
+        'level' => 'Single', 'ticket_id' => $row[3], 'reserved_amount' => $row[4],
+        'ticket_activity' => $row[5], 'ticket_payment_method' => $row[6], 'vip_grant' => $row[7],
+        'ticket_used' => $row[8], 'ticket_scan_method' => 'manual',
+    );
+}
 $queries_before = $wpdb->summary_queries;
 ob_start();
 require __DIR__ . '/../membership-manager-qr/includes/admin/events-page.php';
@@ -122,11 +143,17 @@ expect(str_contains($html, 'A total of 21 people are coming.'), 'Shows the total
 expect(str_contains($html, 'Party &lt;test&gt;') && !str_contains($html, 'Party <test>'), 'Event names remain escaped');
 expect($wpdb->roster_queries === 1, 'Admin loads all attendee lists in one query');
 expect(str_contains($html, 'data-dialog="mmgr-attendees-5"') && str_contains($html, '<dialog id="mmgr-attendees-5"'), 'Event button opens its own attendee dialog');
-expect(str_contains($html, 'Alice &lt;Smith&gt; (&lt;alias&gt;) — Female<br>Bob Smith — Male<br><strong>VIP</strong></td><td>Paid</td><td>QR scanned'), 'Couple names, alias, sexes, VIP, paid and event ticket use are displayed and escaped');
-expect(str_contains($html, 'Comp Person — Not specified</td><td>COMP&#039;D</td><td>Not used') && str_contains($html, 'Automatic VIP — Not specified<br><strong>VIP</strong></td><td>COMP&#039;D'), 'Manual and automatic VIP comps are displayed');
-expect(str_contains($html, 'RSVP Person — Non-binary</td><td>RSVP only — no ticket</td><td>No ticket'), 'An RSVP without a ticket cannot be marked as used');
-expect(str_contains($html, '<th>Ticket use</th>') && str_contains($html, 'rejected scans do not count'), 'Dialog explains that only admitted event ticket scans count');
+expect(str_contains($html, 'Alice &lt;Smith&gt; (&lt;alias&gt;) — Female<br>Bob Smith — Male<br><strong>VIP</strong></td><td>Paid</td><td>Checked in — QR scanned'), 'Couple names, alias, sexes, VIP, paid and event check-in are displayed and escaped');
+expect(str_contains($html, 'Comp Person — Not specified</td><td>COMP&#039;D</td><td>Not checked in yet') && str_contains($html, 'Automatic VIP — Not specified<br><strong>VIP</strong></td><td>COMP&#039;D'), 'Manual and automatic VIP comps are displayed');
+expect(str_contains($html, 'RSVP Person — Non-binary</td><td>RSVP only — no ticket</td><td>No event check-in'), 'An RSVP without a ticket cannot be marked as checked in to the event');
+expect(str_contains($html, '<th>Event check-in</th>') && str_contains($html, 'may include unrecorded admissions') && !str_contains($html, '<th>Ticket use</th>'), 'Dialog explains event check-in and its limitations');
 expect(str_contains($html, 'Legacy Person — Not specified</td><td>Ticket — payment status unknown'), 'Legacy ticket status is not guessed');
+expect(str_contains($html, 'Reserved no-show — Not specified</td><td>RESERVED — $25.00 DUE</td><td style="color:#b00020;font-weight:bold;">No show'), 'Past unpaid reservations without event check-in are bold red');
+expect(str_contains($html, 'Paid no-show — Not specified</td><td>Paid</td><td style="color:#ad1457;font-weight:bold;">No show'), 'Past purchased tickets without event check-in are bold pink');
+expect(str_contains($html, 'Cash attendee — Not specified</td><td>Paid cash</td><td>Checked in — manual entry'), 'Cash settlement and event check-in are displayed separately');
+expect(str_contains($html, 'Comp no-show — Not specified</td><td>COMP&#039;D</td><td>No show') && str_contains($html, 'Comp attendee — Not specified</td><td>COMP&#039;D</td><td>Checked in — manual entry'), 'Comp arrivals and no-shows are distinguishable');
+expect(str_contains($html, 'VIP comp no-show — Not specified</td><td>COMP&#039;D</td><td>No show') && str_contains($html, 'Legacy no-show — Not specified</td><td>Ticket — payment status unknown</td><td>No show'), 'VIP comps and unknown payment statuses are not marked as purchased');
+expect(str_contains($html, 'Today reservation — Not specified</td><td>RESERVED — $0.00 DUE</td><td>Not checked in yet'), 'Today is not prematurely marked as a no-show');
 expect(str_contains($html, 'No attendees yet.'), 'Empty events have an empty-state message');
 
 $wpdb->roster_error = true;

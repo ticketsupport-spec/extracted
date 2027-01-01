@@ -459,12 +459,19 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                           AND a.created_at >= t.created_at
                         ORDER BY a.id DESC LIMIT 1)"
                     : 'NULL';
+                $ticket_payment_method = $has_ledger
+                    ? "(SELECT a.payment_method FROM $ledger_table a
+                        WHERE a.member_id = p.member_id AND a.event_id = p.event_id
+                          AND a.activity IN ('ticket_sale', 'ticket_comp', 'ticket_removed')
+                          AND a.created_at >= t.created_at
+                        ORDER BY a.id DESC LIMIT 1)"
+                    : 'NULL';
                 $checkins_ready = mmgr_ensure_event_ticket_checkins_table() && mmgr_ensure_checkin_scans_table();
                 $attendee_rows = $checkins_ready ? $wpdb->get_results(
                     "SELECT p.event_id, p.member_id, m.name, m.first_name, m.last_name,
                             m.partner_name, m.partner_first_name, m.partner_last_name,
                             m.sex, m.partner_sex, m.level, m.vip, t.id AS ticket_id, t.vip_grant, t.reserved_amount,
-                            $ticket_activity AS ticket_activity,
+                            $ticket_activity AS ticket_activity, $ticket_payment_method AS ticket_payment_method,
                             EXISTS (
                                 SELECT 1 FROM {$wpdb->prefix}membership_event_ticket_checkins c
                                 WHERE c.ticket_id = t.id
@@ -546,15 +553,16 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                 echo '</tbody></table>';
                 foreach ($events as $event):
                     $event_id = (int) $event['id'];
+                    $event_is_past = $event['event_date'] < substr(current_time('mysql'), 0, 10);
                     echo '<dialog id="mmgr-attendees-' . $event_id . '" aria-labelledby="mmgr-attendees-title-' . $event_id . '" style="width:min(700px,90vw);max-height:80vh;overflow:auto;padding:20px;border:1px solid #888;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.3);">';
                     echo '<h2 id="mmgr-attendees-title-' . $event_id . '">Attendees: ' . esc_html($event['event_name']) . '</h2>';
-                    echo '<p>Includes ticket holders and members who marked themselves as going. RSVP-only members are not included in ticket totals and cannot use an event ticket. “QR scanned” means staff scanned the member QR for this specific event and an unused ticket was admitted; website visits, logins, and rejected scans do not count. Same-day membership check-ins include recorded visits and member scans; they are not linked to an event and may appear for multiple events on the same day.</p>';
+                    echo '<p>Includes ticket holders and members who marked themselves as going. Event check-in requires admission for this specific event; no-shows have no recorded event check-in and may include unrecorded admissions. Same-day membership check-ins are not linked to an event and may appear for multiple events. Cash payments show the recorded payment method, not where payment occurred.</p>';
                     if ($attendee_rows === null) {
                         echo '<p>Unable to load attendees. Please try again or check database access.</p>';
                     } elseif (empty($attendees_by_event[$event_id])) {
                         echo '<p>No attendees yet.</p>';
                     } else {
-                        echo '<table class="widefat striped"><thead><tr><th>Attendee</th><th>Ticket</th><th>Ticket use</th><th>Same-day check-in</th></tr></thead><tbody>';
+                        echo '<table class="widefat striped"><thead><tr><th>Attendee</th><th>Ticket</th><th>Event check-in</th><th>Same-day membership check-in</th></tr></thead><tbody>';
                         foreach ($attendees_by_event[$event_id] as $attendee) {
                             $name = trim(($attendee['first_name'] ?? '') . ' ' . ($attendee['last_name'] ?? ''));
                             $name = $name !== '' ? $name : ($attendee['name'] ?: 'Member #' . (int) $attendee['member_id']);
@@ -580,16 +588,26 @@ $editing_ticket_prices = $editing_event ? mmgr_get_event_ticket_prices($editing_
                             } elseif (!empty($attendee['vip_grant']) || $attendee['ticket_activity'] === 'ticket_comp') {
                                 $ticket_status = "COMP'D";
                             } elseif ($attendee['ticket_activity'] === 'ticket_sale') {
-                                $ticket_status = 'Paid';
+                                $ticket_status = strcasecmp($attendee['ticket_payment_method'] ?? '', 'Cash') === 0 ? 'Paid cash' : 'Paid';
                             } else {
                                 $ticket_status = 'Ticket — payment status unknown';
                             }
-                            $ticket_use_status = empty($attendee['ticket_id'])
-                                ? 'No ticket'
-                                : (empty($attendee['ticket_used'])
-                                    ? 'Not used'
-                                    : ($attendee['ticket_scan_method'] === 'manual' ? 'Manual entry' : 'QR scanned'));
-                            echo '</td><td>' . esc_html($ticket_status) . '</td><td>' . esc_html($ticket_use_status) . '</td><td>' . (!empty($attendee['membership_checkin']) ? 'Checked in' : 'No record') . '</td></tr>';
+                            $checkin_style = '';
+                            if (!empty($attendee['ticket_used'])) {
+                                $checkin_status = $attendee['ticket_scan_method'] === 'manual' ? 'Checked in — manual entry' : 'Checked in — QR scanned';
+                            } elseif (empty($attendee['ticket_id'])) {
+                                $checkin_status = 'No event check-in';
+                            } elseif (!$event_is_past) {
+                                $checkin_status = 'Not checked in yet';
+                            } else {
+                                $checkin_status = 'No show — no event check-in recorded';
+                                if (isset($attendee['reserved_amount'])) {
+                                    $checkin_style = ' style="color:#b00020;font-weight:bold;"';
+                                } elseif (empty($attendee['vip_grant']) && $attendee['ticket_activity'] === 'ticket_sale') {
+                                    $checkin_style = ' style="color:#ad1457;font-weight:bold;"';
+                                }
+                            }
+                            echo '</td><td>' . esc_html($ticket_status) . '</td><td' . $checkin_style . '>' . esc_html($checkin_status) . '</td><td>' . (!empty($attendee['membership_checkin']) ? 'Checked in' : 'No record') . '</td></tr>';
                         }
                         echo '</tbody></table>';
                     }
